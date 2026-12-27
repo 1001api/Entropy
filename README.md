@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Entropy</h1>
 <p align="center">
-  <strong>Behavioral simulation testing for HTTP</strong><br>
+  <strong>Behavioral Simulation Testing for HTTP</strong><br>
   Give visitors routines, preferences, and memory. See how their decisions shape traffic to your API.
 </p>
 <p align="center">
@@ -26,17 +26,24 @@
 
 ## Why Entropy?
 
-A commuter checks a bus route before leaving home, looks up live arrivals at the stop, then checks again on the way back. A student might use the same endpoints at different hours. What happens to latency when their schedules overlap?
+When you know the load you want to test, tools like [k6](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/) give you precise control. You can ramp up to 500 concurrent virtual users or start 100 iterations per second and check whether your API meets its latency targets.
 
-With a fixed request script, you choose the sequence up front. With Entropy, you describe the actions available to each visitor. Their schedule, past choices, and your API's responses influence what they do next. The resulting traffic lets you investigate both sides of a slowdown — which visitors generated the load and which endpoints struggled.
+Sometimes you know more about your users than your traffic. You might know how many people use your service and when they tend to log in, but have little idea how many requests per second to expect at peak hours.
+
+**In Entropy, you define the population and measure the load it generates.** The [transit scenario](examples/transjakarta/entropy.yaml) models 1,000 riders. Office commuters make up 45% of the population and check back more often during rush hour. Students follow a different schedule. As their routines overlap, you can measure when traffic peaks, how high it gets and which endpoints carry the most load.
 
 ## Features
 
-- **Visitor behavior** — Define personas with different interests, waking hours, and reasons to return.
-- **Persistent populations** — Resume a simulation with the same visitors, memories, and history stored locally in Pebble.
-- **HTTP workflows** — Sign in, capture response values, chain requests, or fetch independent resources in parallel.
-- **Simulation clock** — Speed up time to explore daily routines and rush hours.
-- **Live dashboard** — Follow individual sessions, measure conversion, and compare latency across runs.
+| Feature | What you can do |
+| --- | --- |
+| Population and routines | Set the population size, assign each persona a share and define when visitors wake up, visit and return. |
+| Action selection | Give actions relative weights, prerequisites and cooldowns. Visitor traits, goals and past choices influence which action comes next. |
+| HTTP workflows | Sign in, reuse values from earlier responses, chain requests or fetch independent resources in parallel. |
+| Persistent visitors | Keep data for one session or remember it across visits. Resume a saved population with its history intact. |
+| Offline preview | Validate YAML and data files with `entropy validate`. Preview a new visitor’s action weights and inputs with `entropy dry-run`. |
+| Simulation controls | Accelerate the clock to explore a full day of traffic. Start and stop runs from the dashboard or set a duration on the command line. |
+| Visitor journeys | Inspect an individual visitor’s choices and session history, then use conversion funnels to see where visitors drop out. |
+| Performance and outcomes | Track custom metrics such as successful vehicle lookups and compare throughput and latency percentiles across runs. |
 
 ## AI agents
 
@@ -80,20 +87,21 @@ New projects use `entropy.yaml` and store their world in `.entropy/`. To resume 
 
 ## How it works
 
+Entropy gives each visitor a schedule, a set of traits and a memory. An event queue keeps track of when each visitor is due to act. A population of 1,000 riders might have only a few active visitors overnight and hundreds during the morning commute.
+
+During a visit, each rider goes through the same decision loop.
+
 ```mermaid
 flowchart LR
-    A[YAML scenario] --> B[Visitor population]
-    B --> C{Next decision}
-    C -->|Act| D[HTTP request]
-    D --> E[Your API]
-    E -->|Response| F[Update visitor memory]
-    F --> C
-    C -->|Wait or leave| G[Schedule next visit or action]
-    G --> C
-    F --> H[Dashboard]
+    A{Choose} -->|Act| B[Call the API]
+    B --> C[Update visitor state]
+    C -->|After a delay| A
+    A -->|Leave| D[Schedule next visit]
 ```
 
-In the [transit scenario](examples/transjakarta/entropy.yaml), a rider can choose a route only after learning which routes exist. This excerpt shows how the first response supplies an ID for the next request.
+### One rider's trip through the API
+
+Consider two actions from the [transit scenario](examples/transjakarta/entropy.yaml). The order they appear in YAML doesn't determine which runs first. The link between them is the route ID.
 
 ```yaml
 network:
@@ -103,7 +111,6 @@ network:
   weight: 2
   capture:
     session.route_id: $.routes[*].id
-    session.stop: $.routes[*].sample_stop
 choose_route:
   method: GET
   path: /routes/${session.route_id.random}
@@ -112,7 +119,13 @@ choose_route:
   requires: {session.route_id: {exists: true}}
 ```
 
-The weights influence which eligible action wins. A rider can still leave before choosing a route. Entropy calls the API directly, so browser rendering and frontend JavaScript are outside the simulation.
+1. **Check eligibility.** A new session has no route IDs. The `requires` rule excludes `choose_route` despite its weight of 8. The rider can still pick `network`, which has a weight of 2.
+2. **Save the response.** Suppose the rider picks `network`. Entropy sends `GET /routes` and uses `capture` to save the returned IDs in `session.route_id`.
+3. **Choose again.** Now `choose_route` can compete with other actions and the option to leave. If it wins, `.random` picks one saved ID and Entropy sends a request such as `GET /routes/6`.
+
+When the rider leaves, Entropy clears the session data. Values saved under `memory` carry over to the next visit, as in the [reading scenario](examples/reading/entropy.yaml), where visitors remember recent articles. Across the population, these individual decisions determine how often each endpoint gets called and when requests overlap.
+
+Entropy sends HTTP requests directly. Browser rendering and frontend JavaScript are outside the simulation.
 
 ## The math behind Entropy
 
