@@ -16,7 +16,8 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
   <a href="#examples">Examples</a> ·
-  <a href="#documentation">Documentation</a>
+  <a href="#documentation">Documentation</a> ·
+  <a href="#tech-stack">Tech stack</a>
 </p>
 
 ![Visitor journeys showing how riders move from browsing routes to checking vehicles across five steps](.github/images/journeys.png)
@@ -120,9 +121,27 @@ The weights influence which eligible action wins. A rider can still leave before
 
 Open **Help → Docs** in the dashboard for walkthroughs, decision formulas, and the YAML, API, and CLI references. To preview a scenario offline, run `./sim dry-run --config examples/shop/sim.yaml`.
 
+## Tech stack
+
+Entropy ships as a single Go binary. It serves the dashboard from embedded files and stores simulation data on local disk. Running a simulation requires neither a Node.js process nor a separate database server.
+
+| Area | Technology | Role |
+| --- | --- | --- |
+| CLI and HTTP | Go 1.27.1, `flag`, `net/http`, `encoding/json` | Parse commands, send visitor requests, and serve the dashboard API. |
+| Simulation | Go goroutines, channels, `container/heap`, `x/sync/errgroup` | Generate visitors concurrently and schedule their next decisions by time. |
+| Scenarios | YAML, `go.yaml.in/yaml/v3` | Load and edit personas, routines, actions, and response rules. |
+| Storage | Pebble v2 | Persist visitor state, pending writes, and event history across runs. |
+| Dashboard | JavaScript, JSX, React 19, React DOM | Render simulation controls, the configuration editor, reports, and in-app guides. |
+| Visualization | Recharts, D3 Time, SVG | Plot metrics, group events by time, and draw interactive visitor journeys. |
+| Design | Tailwind CSS 4, Lucide React, Bricolage Grotesque | Style the interface with utility classes, icons, and a typeface served by Google Fonts. |
+| Build | Node.js 24, npm, esbuild, Tailwind CLI, Go embed | Bundle JavaScript, compile CSS, and include the dashboard in the executable. |
+| Testing and CI | GitHub Actions, Node.js test runner, Go testing, race detector, `go vet` | Check frontend assets, validate scenarios, and test concurrency and crash recovery. |
+
+See [go.mod](go.mod) and [package.json](internal/dashboard/web/package.json) for dependencies and [Entropy CI](.github/workflows/test.yml) for the automated checks.
+
 ## Development
 
-The Go server embeds a React dashboard styled with Tailwind CSS. After editing the frontend, rebuild its assets before compiling Go. Use Node.js and npm for the frontend steps.
+After editing the dashboard, rebuild its assets before compiling Go.
 
 ```sh
 cd internal/dashboard/web
