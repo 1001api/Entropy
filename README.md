@@ -116,51 +116,67 @@ The weights influence which eligible action wins. A rider can still leave before
 
 ## The math behind Entropy
 
-Entropy uses **agent-based simulation**. Each visitor has individual traits, a schedule and a memory. At each decision, Entropy uses **weighted random choice** to select among the visitor's available actions and the option to leave. An event queue schedules when each visitor acts again.
-
-**Is it a Markov chain?** Knowing the last action alone is insufficient to predict the next choice. The probabilities also depend on earlier actions, saved response values, fatigue and the current time. A Markov model would need to include that information in its state. Entropy computes probabilities from the visitor's current state and scenario rules each time, without a fixed action-to-action transition matrix.
+Entropy uses **agent-based simulation**. An event queue determines when each visitor acts. When a visitor is free to choose, Entropy draws from the available actions and the option to leave.
 
 ### 1. Determine which choices are available
 
-The visitor's schedule and visit budget can force a wait or departure. An ongoing sequence can determine the next request directly. When the visitor is free to choose, Entropy assigns a score of zero to blocked actions, actions on cooldown and actions with unmet requirements or missing inputs.
+A visitor's schedule or visit budget can force a wait or departure. An ongoing sequence or pending authentication step can determine the next request directly.
+
+For a weighted draw, let $A$ be the set of eligible actions. Actions outside $A$ score zero. For example, `choose_route` is unavailable until the rider has a route ID. Cooldowns, repeat limits, blocks and unmet requirements can also exclude an action.
 
 ### 2. Score actions and the option to leave
 
-For each eligible action, Entropy starts with its YAML weight and applies the visitor's preferences and current state.
+For each action $i \in A$, Entropy combines its YAML weight $w_i$, personality factor $p_i$ and adjustment multiplier $m_i$. Fatigue $f$ reduces every action's score.
 
-```text
-action score = weight × personality × adjustments ÷ (1 + fatigue)
-leave score  = (0.05 + frustration + fatigue) × (1.5 − engagement) ÷ attention
+```math
+s_i = \frac{w_i p_i m_i}{1 + f}
 ```
 
-- **Personality** defaults to `0.5 + category trait`. Custom affinity coefficients replace that factor with `max(0, 1 + Σ coefficient × (trait − 0.5))`.
-- **Adjustments** multiply together. They account for novelty, repetition, registration status, matching scenario modifiers and the visitor's current goal. A goal triples the corresponding action's score.
-- **Attention** defaults to 1. Lower attention increases the score for leaving. At zero attention, the routine interrupts the visit before the draw.
+By default, $p_i = 0.5 + t$, where $t$ is the trait associated with the action's category. For example, discovery uses curiosity. Custom affinity coefficients $c_{ik}$ replace that default with a sum over the configured traits $t_k$.
+
+```math
+p_i = \max\left(0,\ 1 + \sum_k c_{ik}(t_k - 0.5)\right)
+```
+
+The multiplier $m_i$ combines novelty, repetition, registration status and matching scenario modifiers. If the action is the visitor's current goal, Entropy triples its score.
+
+Leaving has its own score. It rises with frustration $r$ and fatigue $f$, and falls with engagement $e$ and attention $a$. Attention defaults to 1. At zero attention, the routine interrupts the visit before the draw.
+
+```math
+s_{\text{leave}} = \frac{(0.05 + r + f)(1.5 - e)}{a}
+```
 
 ### 3. Convert scores into probabilities
 
-Entropy divides each score by the same total and draws one outcome from the resulting categorical distribution.
+Let $X$ be the outcome of the draw. Entropy divides each score by the total $Z$ to obtain a categorical distribution.
 
-```text
-total            = leave score + sum of all action scores
-P(choose action) = action score ÷ total
-P(leave)         = leave score ÷ total
+```math
+Z = s_{\text{leave}} + \sum_{i \in A} s_i
 ```
 
-Doubling one action's weight doubles its odds relative to every other unchanged choice. Its probability grows by less than double because the total also increases. If every action scores zero, the visitor leaves.
+```math
+P(X = i) = \frac{s_i}{Z},
+\qquad
+P(X = \text{leave}) = \frac{s_{\text{leave}}}{Z}
+```
+
+For example, suppose the **adjusted scores** for `network`, `choose_route` and leaving are 2, 8 and 1. The rider chooses a route with probability $8/11 \approx 72.7\%$. Doubling the route weight raises that probability to $16/19 \approx 84.2\%$. The odds double because the other scores stay fixed. If every action scores zero, the visitor leaves.
 
 ### 4. Update state from the response
 
-Response values can unlock actions or change which rules match. Elapsed time and failures also affect the visitor's next decision.
+Saved response values can unlock actions or change which rules match. When a logical action ends, fatigue increases by 0.03. For a visitor with patience $p$, the slow-response threshold is $\tau = 1 + 5p$ seconds. Given elapsed time $d$ in seconds, frustration changes from $r$ to $r'$.
 
-```text
-slow threshold = 1 + 5 × patience  (seconds)
-
-failed or slower than threshold → frustration increases by 0.6 − 0.4 × patience
-successful and within threshold → frustration halves
+```math
+r' =
+\begin{cases}
+r + 0.6 - 0.4p & \text{if the action failed or } d > \tau, \\
+r/2 & \text{if the action succeeded and } d \le \tau.
+\end{cases}
 ```
 
-Fatigue reduces all action scores by the same factor, so their relative odds stay the same. It also raises the leave score. Together, these effects make departure more likely as a visit continues. At the start of the next visit, fatigue resets to zero and the visitor retains a quarter of their frustration.
+At the start of the next visit, fatigue resets to zero and the visitor retains a quarter of their frustration.
+
+**Is it a Markov chain?** Two visitors who just took the same action can have different probabilities for their next choice. A Markov model would need to include the relevant history, saved values, traits, fatigue, frustration and time in its state. Entropy recomputes the scores at each draw.
 
 See the implementation of [choice and scoring](internal/simulation/choose.go), [response handling](internal/simulation/http.go) and [event scheduling](internal/jobs/job.go).
 
