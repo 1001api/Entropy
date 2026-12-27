@@ -47,6 +47,8 @@ Sometimes you know more about your users than your traffic. You might know how m
 
 ## AI agents
 
+We recommend letting your coding agent inspect your project and draft the first scenario. It can trace how requests fit together from your routes and tests. You know how people use your app, so review the proposed personas, routines and actions before sending traffic.
+
 Open your API project in a coding agent and give it this prompt.
 
 > Follow the Entropy skill at https://github.com/1001api/Entropy/blob/main/skills/entropy/SKILL.md. Inspect my routes and tests, set up Entropy, and create an `entropy.yaml` with realistic visitor personas. Validate it offline, preview the first choices, and explain your assumptions. Stop before sending traffic.
