@@ -1,0 +1,143 @@
+<p align="center">
+  <img src=".github/images/entropy.svg" width="72" alt="">
+</p>
+<h1 align="center">Entropy</h1>
+<p align="center">
+  <strong>Behavioral simulation testing for HTTP</strong><br>
+  Give visitors routines, preferences, and memory. See how their decisions shape traffic to your API.
+</p>
+<p align="center">
+  <a href="go.mod"><img alt="Go 1.27.1" src="https://img.shields.io/badge/Go-1.27.1-007D9C"></a>
+  <a href="examples"><img alt="Scenarios in YAML" src="https://img.shields.io/badge/Scenarios-YAML-0D9488"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-0D9488"></a>
+</p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#examples">Examples</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
+
+![Visitor journeys showing how riders move from browsing routes to checking vehicles across five steps](.github/images/journeys.png)
+
+## Why Entropy?
+
+A commuter checks a bus route before leaving home, looks up live arrivals at the stop, then checks again on the way back. A student might use the same endpoints at different hours. What happens to latency when their schedules overlap?
+
+With a fixed request script, you choose the sequence up front. With Entropy, you describe the actions available to each visitor. Their schedule, past choices, and your API's responses influence what they do next. The resulting traffic lets you investigate both sides of a slowdown — which visitors generated the load and which endpoints struggled.
+
+## Features
+
+- **Visitor behavior** — Define personas with different interests, waking hours, and reasons to return.
+- **Persistent populations** — Resume a simulation with the same visitors, memories, and history stored locally in Pebble.
+- **HTTP workflows** — Sign in, capture response values, chain requests, or fetch independent resources in parallel.
+- **Simulation clock** — Speed up time to explore daily routines and rush hours.
+- **Live dashboard** — Follow individual sessions, measure conversion, and compare latency across runs.
+
+## Quick start
+
+Try the included TransJakarta example with 1,000 simulated riders and a local sample API. You'll need [Go 1.27.1](go.mod) and two terminals open at the repository root. The dashboard is embedded in the Go binary.
+
+**1. Start the sample API** in the first terminal. Leave it running on port 18080.
+
+```sh
+go run ./examples/transjakarta
+```
+
+**2. Build Entropy and launch the dashboard** in the second terminal. The command-line tool is called `sim`.
+
+```sh
+go build -o sim ./cmd/sim
+./sim run --config examples/transjakarta/sim.yaml --ephemeral
+```
+
+**3. Watch a journey.** Open [127.0.0.1:8080](http://127.0.0.1:8080), check that the target is `127.0.0.1:18080`, and choose **Start**. Select **60×** to advance one simulated minute per second. Look for requests in the first terminal, then open **Behavior → Visitor journeys** to see which actions riders take together.
+
+Choose **Stop**, then press Ctrl+C in both terminals. Closing the browser leaves the server running. The `--ephemeral` flag discards this demo's local world when the dashboard exits. Omit it to keep visitors between runs.
+
+> [!WARNING]
+> Use a disposable target and test accounts. Entropy sends real HTTP requests, including writes, with no request-rate cap. Local world files and backups can contain readable credentials. Discarding a world leaves changes to the target intact.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[YAML scenario] --> B[Visitor population]
+    B --> C{Next decision}
+    C -->|Act| D[HTTP request]
+    D --> E[Your API]
+    E -->|Response| F[Update visitor memory]
+    F --> C
+    C -->|Wait or leave| G[Schedule next visit or action]
+    G --> C
+    F --> H[Dashboard]
+```
+
+In the [transit scenario](examples/transjakarta/sim.yaml), a rider can choose a route only after learning which routes exist. This excerpt shows how the first response supplies an ID for the next request.
+
+```yaml
+network:
+  method: GET
+  path: /routes
+  category: discovery
+  weight: 2
+  capture:
+    session.route_id: $.routes[*].id
+    session.stop: $.routes[*].sample_stop
+choose_route:
+  method: GET
+  path: /routes/${session.route_id.random}
+  category: discovery
+  weight: 8
+  requires: {session.route_id: {exists: true}}
+```
+
+The weights influence which eligible action wins. A rider can still leave before choosing a route. Entropy calls the API directly, so browser rendering and frontend JavaScript are outside the simulation.
+
+## Dashboard
+
+**Overview** shows how many visitors are active, when they will make decisions, and how quickly the API responds.
+
+![Overview of the transit simulation with scheduled decisions, request volume, and latency percentiles](.github/images/overview.png)
+
+**Compare runs** lets you check whether a change in throughput coincided with a change in P95 latency. The screenshots use accelerated time and a separate local port for the sample API.
+
+![Two transit runs compared by request rate and P95 latency](.github/images/compare.png)
+
+## Examples
+
+| Scenario | What to explore |
+| --- | --- |
+| [TransJakarta](examples/transjakarta/sim.yaml) | Commuters, students, and overnight riders |
+| [Shop](examples/shop/sim.yaml) | Product discovery, authentication, and checkout |
+| [Reading](examples/reading/sim.yaml) | Remembering articles across visits |
+| [Report](examples/report/sim.yaml) | Loading independent panels in parallel |
+| [Sequence](examples/sequence/sim.yaml) | Chaining and repeating requests |
+| [Daily routines](examples/time/sim.yaml) | How schedules affect activity |
+
+## Documentation
+
+Open **Help → Docs** in the dashboard for walkthroughs, decision formulas, and the YAML, API, and CLI references. To preview a scenario offline, run `./sim dry-run --config examples/shop/sim.yaml`.
+
+## Development
+
+The Go server embeds a React dashboard styled with Tailwind CSS. After editing the frontend, rebuild its assets before compiling Go. Use Node.js and npm for the frontend steps.
+
+```sh
+cd internal/dashboard/web
+npm ci
+npm test
+npm run build
+cd ../../..
+```
+
+Stop any dashboard using port 8080 before running the integration tests.
+
+```sh
+go test ./...
+go build -o sim ./cmd/sim
+```
+
+## License
+
+Entropy is released under the [MIT License](LICENSE).

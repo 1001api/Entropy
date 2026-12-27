@@ -1,5 +1,6 @@
 # Local documentation and planning
 *.md
+!/README.md
 docs/
 
 # Local simulation settings and data
