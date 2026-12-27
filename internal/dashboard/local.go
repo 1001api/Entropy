@@ -14,8 +14,8 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 
-	"sim/internal/metrics"
-	"sim/internal/store"
+	"entropy/internal/metrics"
+	"entropy/internal/store"
 )
 
 type row map[string]any

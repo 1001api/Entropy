@@ -2,11 +2,11 @@ package jobs
 
 import (
 	"context"
+	"entropy/internal/config"
+	"entropy/internal/simulation"
+	"entropy/internal/store"
 	"errors"
 	"net/http"
-	"sim/internal/config"
-	"sim/internal/sim"
-	"sim/internal/store"
 	"time"
 )
 
@@ -19,9 +19,9 @@ type Engine struct {
 func (w *Engine) execute(ctx context.Context, s *store.Step) error {
 	e := &s.Event
 	var err error
-	r := sim.Result{Outcome: "uncertain", Delay: time.Minute}
+	r := simulation.Result{Outcome: "uncertain", Delay: time.Minute}
 	if !s.Uncertain {
-		r, err = sim.Step(ctx, w.Config, &s.User, e.Action, w.HTTP)
+		r, err = simulation.Step(ctx, w.Config, &s.User, e.Action, w.HTTP)
 		if err != nil {
 			return errors.New("step execution failed")
 		}
@@ -38,7 +38,7 @@ func (w *Engine) execute(ctx context.Context, s *store.Step) error {
 			r.Delay = min(r.Delay, max(0, s.User.VisitStart.Add(budget).Sub(e.Virtual)))
 		}
 	}
-	s.Due = e.Wall.Add(max(sim.Delay(r.Delay, w.Config.Scale), r.RetryAfter))
+	s.Due = e.Wall.Add(max(simulation.Delay(r.Delay, w.Config.Scale), r.RetryAfter))
 	s.Retry = e.Wall.Add(r.RetryAfter)
 	return nil
 }

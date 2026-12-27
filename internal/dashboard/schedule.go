@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"sim/internal/store"
+	"entropy/internal/store"
 )
 
 func heartbeat(now, last, next time.Time, busy int64) string {

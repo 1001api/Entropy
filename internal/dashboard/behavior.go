@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"sim/internal/metrics"
+	"entropy/internal/metrics"
 )
 
 type behaviorStep struct {

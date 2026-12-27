@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"sim/internal/config"
-	m "sim/internal/metrics"
+	"entropy/internal/config"
+	m "entropy/internal/metrics"
 )
 
 type distribution struct {

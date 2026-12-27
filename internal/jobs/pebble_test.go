@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"entropy/internal/config"
+	"entropy/internal/metrics"
+	"entropy/internal/store"
+	"entropy/internal/testshop"
 	"github.com/cockroachdb/pebble/v2"
-	"sim/internal/config"
-	"sim/internal/metrics"
-	"sim/internal/store"
-	"sim/internal/testshop"
 )
 
 func BenchmarkPebbleShop100K(b *testing.B) {

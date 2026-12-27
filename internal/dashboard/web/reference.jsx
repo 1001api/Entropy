@@ -31,7 +31,7 @@ function Lookup({ groups, label }) {
 const yaml = {
   'Project keys': {
     base_url: 'Required HTTP or HTTPS URL. A path prefix is allowed. Omit credentials, query and fragment.',
-    'database.path': 'Required Pebble directory. Relative paths start beside the main YAML file, including the starter’s ./.sim.',
+    'database.path': 'Required Pebble directory. Relative paths start beside the main YAML file, including the starter’s ./.entropy.',
     'population.size': 'Required positive integer, including imported visitors.',
     'population.locale': 'String. An id prefix selects Indonesian names and cities. Otherwise defaults to English names and US cities.',
     'population.accounts': 'File path. Each row needs a distinct nonblank email and a nonempty password. Rows map to IDs starting at 1. Additional visitors use generated identities.',
@@ -122,7 +122,7 @@ export function YAMLReference() {
     <Lookup groups={yaml} label="Filter YAML fields and descriptions" />
     <h2>Minimal configuration</h2>
     <pre>{`base_url: http://127.0.0.1:18080
-database: {path: ./.sim}
+database: {path: ./.entropy}
 population: {size: 1}
 features:
   greeting:
@@ -131,9 +131,9 @@ features:
         method: GET
         path: /hello.json
         once: day`}</pre>
-    <p>Feature, action, dataset, outcome and metric names start with an ASCII letter or underscore. Subsequent characters may include digits and hyphens. Run <code>sim validate --config sim.yaml</code> before starting traffic.</p>
+    <p>Feature, action, dataset, outcome and metric names start with an ASCII letter or underscore. Subsequent characters may include digits and hyphens. Run <code>entropy validate --config entropy.yaml</code> before starting traffic.</p>
     <h2>Authentication responses</h2>
-    <p>Without valid credentials Sim prefers refresh with a saved refresh token, then login for registered users or registration for new users. Handlers can return token or access_token, numeric expires_in in wall seconds, refresh_token or Set-Cookie. A 401 clears access credentials. A failed refresh clears the refresh token.</p>
+    <p>Without valid credentials Entropy prefers refresh with a saved refresh token, then login for registered users or registration for new users. Handlers can return token or access_token, numeric expires_in in wall seconds, refresh_token or Set-Cookie. A 401 clears access credentials. A failed refresh clears the refresh token.</p>
     <p>Available bearer credentials and applicable cookies can accompany public actions too. Check the target before reusing a world. See <a href="#docs/requests-and-memory">Requests and memory</a> and <a href="#docs/action-probabilities">Action probabilities</a>.</p>
   </>
 }
@@ -182,7 +182,7 @@ const api = {
   },
   'Simulation controls': {
     'POST /api/simulation/select': 'While stopped and unlocked, set path to a file from configs. Selection applies across tabs.',
-    'POST /api/simulation/create': 'When stopped, unlocked and no files are available, write and select a new starter sim.yaml.',
+    'POST /api/simulation/create': 'When stopped, unlocked and no files are available, write and select a new starter entropy.yaml.',
     'POST /api/simulation/start': 'Load saved settings and start traffic from stopped state.',
     'POST /api/simulation/pause': 'Drain a running simulation and freeze its clock.',
     'POST /api/simulation/resume': 'Continue a paused simulation with the same settings. Traffic can resume immediately.',
@@ -218,20 +218,20 @@ curl -N "$dashboard/api/events/stream"`}</pre>
 
 export function CLIReference() {
   return <>
-    <p>Run <code>sim</code> to open the dashboard server. It looks for sim.yaml and waits for Start. Use <code>sim COMMAND --help</code> to inspect available flags.</p>
+    <p>Run <code>entropy</code> to open the dashboard server. It looks for entropy.yaml and waits for Start. Use <code>entropy COMMAND --help</code> to inspect available flags.</p>
     <h2>Prepare a configuration</h2>
-    <pre>{`sim init --config hello.yaml
-sim validate --config hello.yaml
-sim dry-run --config hello.yaml`}</pre>
-    <p>All commands accept <code>--config</code>, defaulting to sim.yaml. Init creates a starter without overwriting an existing file. Validate checks YAML and data files. Dry-run previews weights and inputs for a fresh visitor. Neither check opens a world or sends traffic.</p>
+    <pre>{`entropy init --config hello.yaml
+entropy validate --config hello.yaml
+entropy dry-run --config hello.yaml`}</pre>
+    <p>All commands accept <code>--config</code>, defaulting to entropy.yaml. Init creates a starter without overwriting an existing file. Validate checks YAML and data files. Dry-run previews weights and inputs for a fresh visitor. Neither check opens a world or sends traffic.</p>
     <h2>Run a world</h2>
-    <pre>sim run --config hello.yaml --world demo --ephemeral</pre>
+    <pre>entropy run --config hello.yaml --world demo --ephemeral</pre>
     <p>The default world name is default. The optional <code>--ephemeral</code> flag removes the temporary world when the server exits. A positive <code>--duration</code> such as 5m starts traffic immediately and limits the entire process in wall time, including pauses.</p>
     <h2>Recover stored state</h2>
     <p>Close the dashboard server before maintenance. Both commands require the intended <code>--world</code>. Confirm which database the configuration points to.</p>
     <ul>
-      <li><code>sim unblock</code> also needs a visitor ID via <code>--user</code> and a qualified name via <code>--action</code>. <a href="#docs/recover-interrupted-writes">Check the target for duplicate writes</a> first.</li>
-      <li><code>sim reconcile</code> clears local API state after an actual backend reset. Keep a backup before using it.</li>
+      <li><code>entropy unblock</code> also needs a visitor ID via <code>--user</code> and a qualified name via <code>--action</code>. <a href="#docs/recover-interrupted-writes">Check the target for duplicate writes</a> first.</li>
+      <li><code>entropy reconcile</code> clears local API state after an actual backend reset. Keep a backup before using it.</li>
     </ul>
   </>
 }

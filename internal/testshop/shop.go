@@ -14,13 +14,16 @@ import (
 )
 
 func Duration(b *testing.B) time.Duration {
-	duration := os.Getenv("SIM_BENCH_DURATION")
+	duration := os.Getenv("ENTROPY_BENCH_DURATION")
+	if duration == "" {
+		duration = os.Getenv("SIM_BENCH_DURATION")
+	}
 	if duration == "" {
 		duration = "2m"
 	}
 	d, err := time.ParseDuration(duration)
 	if err != nil || d <= 0 {
-		b.Fatal("SIM_BENCH_DURATION must be a positive duration")
+		b.Fatal("ENTROPY_BENCH_DURATION must be a positive duration")
 	}
 	return d
 }
@@ -64,7 +67,7 @@ func New(t testing.TB, reject func(int64) bool, changes ...string) string {
 	changes = append(changes, "http://127.0.0.1:18080", server.URL)
 	replace := strings.NewReplacer(changes...)
 	dir := t.TempDir()
-	for _, file := range []string{"sim.yaml", "products.yaml", "orders.yaml"} {
+	for _, file := range []string{"entropy.yaml", "products.yaml", "orders.yaml"} {
 		data, err := os.ReadFile("../../examples/shop/" + file)
 		if err != nil {
 			t.Fatal(err)
@@ -74,5 +77,5 @@ func New(t testing.TB, reject func(int64) bool, changes ...string) string {
 			t.Fatal(err)
 		}
 	}
-	return filepath.Join(dir, "sim.yaml")
+	return filepath.Join(dir, "entropy.yaml")
 }

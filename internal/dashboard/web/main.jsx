@@ -312,7 +312,7 @@ function Report({ path, page, filters }) {
                         className={link}
                         href={url}
                         download={
-                            "sim-" +
+                            "entropy-" +
                             path.replaceAll(/[^a-z0-9]+/g, "-") +
                             "-" +
                             offset +

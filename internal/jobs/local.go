@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"sim/internal/config"
-	"sim/internal/sim"
-	"sim/internal/store"
+	"entropy/internal/config"
+	"entropy/internal/simulation"
+	"entropy/internal/store"
 )
 
 const Workers = 100
@@ -65,7 +65,7 @@ func StartLocal(ctx context.Context, db *store.Local, c *config.Config, initial 
 	// Bound the backlog and drain already executed requests even after dispatch stops.
 	saves := make(chan store.LocalResult, 512)
 	db.Runtime.Workers.Store(Workers)
-	work = context.WithValue(work, sim.InFlightKey{}, &db.Runtime.InFlight)
+	work = context.WithValue(work, simulation.InFlightKey{}, &db.Runtime.InFlight)
 	group.Go(func() { db.SampleRuntime(dispatch, saves) })
 	var workers sync.WaitGroup
 	for range Workers {
@@ -124,8 +124,8 @@ func (w *Engine) localStep(ctx context.Context, db *store.Local, v *localVisitor
 	e.UserID, e.Generation, e.SessionID = job.userID, job.generation, u.Session
 	e.Virtual = w.World.At(time.Now()).In(w.Config.Zone)
 	s.Choose(w.Config, job.due)
-	a := sim.RequestAction(w.Config, e.Action, e.Step)
-	writing := sim.IsWrite(a)
+	a := simulation.RequestAction(w.Config, e.Action, e.Step)
+	writing := simulation.IsWrite(a)
 	if v.pending != nil {
 		if v.pending.Matches(w.Config, e.Action) && e.Step == v.pending.Step && e.Iteration == v.pending.Iteration {
 			s.User.IdempotencyKey = v.pending.Key
@@ -134,7 +134,7 @@ func (w *Engine) localStep(ctx context.Context, db *store.Local, v *localVisitor
 			s.User.Block(v.pending.Action)
 			e.Action = v.pending.Action
 			e.Step, e.Iteration = v.pending.Step, v.pending.Iteration
-			pending := sim.RequestAction(w.Config, e.Action, e.Step)
+			pending := simulation.RequestAction(w.Config, e.Action, e.Step)
 			e.Method, e.Endpoint = pending.Method, pending.Path
 		}
 	} else if writing || a.CanReplay() {

@@ -12,7 +12,7 @@ import (
 
 func TestConfigEditor(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "custom.yaml")
-	original, err := os.ReadFile("../../cmd/sim/starter.yaml")
+	original, err := os.ReadFile("../../cmd/entropy/starter.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

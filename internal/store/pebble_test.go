@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"sim/internal/config"
-	"sim/internal/metrics"
+	"entropy/internal/config"
+	"entropy/internal/metrics"
 )
 
 func TestLocalResume(t *testing.T) {

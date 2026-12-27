@@ -1,7 +1,7 @@
 package store
 
 import (
-	"sim/internal/config"
+	"entropy/internal/config"
 	"testing"
 	"time"
 )

@@ -79,7 +79,7 @@ export function SimulationControls({ world, onSelection, onTransition, editing }
                 <>
                     <h1 className={title}>Create your first configuration</h1>
                     <p className="mt-2 max-w-prose text-slate-600">
-                        Create a starter <code>sim.yaml</code> in the current directory.
+                        Create a starter <code>entropy.yaml</code> in the current directory.
                         Review the target URL and visitor settings before you start the simulation.
                     </p>
                     <button className={primary + " mt-4"} disabled={!!pending} onClick={() => transition("Create")}>

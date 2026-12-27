@@ -1,4 +1,4 @@
-module sim
+module entropy
 
 go 1.27.1
 

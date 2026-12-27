@@ -1,8 +1,8 @@
 package store
 
 import (
-	"sim/internal/config"
-	"sim/internal/sim"
+	"entropy/internal/config"
+	"entropy/internal/simulation"
 	"slices"
 	"time"
 )
@@ -47,7 +47,7 @@ func (a Appointment) State(now time.Time) string {
 	if a.Processing {
 		return "Browsing"
 	}
-	if !sim.AwakeAt(now.Hour(), a.Wake, a.Bed) {
+	if !simulation.AwakeAt(now.Hour(), a.Wake, a.Bed) {
 		return "Sleeping"
 	}
 	if a.Retry {

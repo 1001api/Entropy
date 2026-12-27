@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"sim/internal/config"
-	"sim/internal/metrics"
-	"sim/internal/store"
+	"entropy/internal/config"
+	"entropy/internal/metrics"
+	"entropy/internal/store"
 )
 
 func TestStream(t *testing.T) {

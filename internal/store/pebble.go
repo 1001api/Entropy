@@ -16,11 +16,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"entropy/internal/config"
+	"entropy/internal/metrics"
+	"entropy/internal/simulation"
 	"github.com/cockroachdb/pebble/v2"
 	"golang.org/x/sync/errgroup"
-	"sim/internal/config"
-	"sim/internal/metrics"
-	"sim/internal/sim"
 )
 
 // One Pebble lock per world. Only ephemeral directories created here may be removed.
@@ -129,7 +129,7 @@ func (l *Local) Close() error {
 }
 
 type LocalUser struct {
-	User                sim.User
+	User                simulation.User
 	Enabled             bool
 	Generation, Session int64
 	Due, Retry, Started time.Time
@@ -434,11 +434,11 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 				if err := genCtx.Err(); err != nil {
 					return err
 				}
-				u, err := sim.NewUser(c, int64(m.Count+i+1), m.Seed)
+				u, err := simulation.NewUser(c, int64(m.Count+i+1), m.Seed)
 				if err != nil {
 					return err
 				}
-				due := now.Add(sim.Delay(u.FirstVisit(c, m.Virtual), c.Scale))
+				due := now.Add(simulation.Delay(u.FirstVisit(c, m.Virtual), c.Scale))
 				fresh[i] = LocalUser{User: u, Generation: 1, Enabled: true, Due: due}
 			}
 			return nil
@@ -486,7 +486,7 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 			}
 			if !u.User.Active || !pending.Matches(c, pending.Action) {
 				u.User.Block(pending.Action)
-				e := metrics.Event{UserID: id, Generation: u.Generation, SessionID: u.Session, Action: pending.Action, Step: pending.Step, Iteration: pending.Iteration, Method: sim.RequestAction(c, pending.Action, pending.Step).Method, Endpoint: sim.RequestAction(c, pending.Action, pending.Step).Path, Outcome: "uncertain", Wall: now, Virtual: m.Virtual}
+				e := metrics.Event{UserID: id, Generation: u.Generation, SessionID: u.Session, Action: pending.Action, Step: pending.Step, Iteration: pending.Iteration, Method: simulation.RequestAction(c, pending.Action, pending.Step).Method, Endpoint: simulation.RequestAction(c, pending.Action, pending.Step).Path, Outcome: "uncertain", Wall: now, Virtual: m.Virtual}
 				if err := activity.recordLocal(b, e); err != nil {
 					return World{}, err
 				}
@@ -509,9 +509,9 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 		} else if !resumeAt.IsZero() && !u.Due.After(now) {
 			u.Due = now
 		} else if !u.Due.After(now) {
-			u.Due = now.Add(sim.Delay(u.User.Arrival(c, m.Virtual), c.Scale))
+			u.Due = now.Add(simulation.Delay(u.User.Arrival(c, m.Virtual), c.Scale))
 		} else {
-			u.Due = now.Add(sim.Delay(u.Due.Sub(now), c.Scale/oldScale))
+			u.Due = now.Add(simulation.Delay(u.Due.Sub(now), c.Scale/oldScale))
 		}
 		if u.Retry.After(u.Due) {
 			u.Due = u.Retry

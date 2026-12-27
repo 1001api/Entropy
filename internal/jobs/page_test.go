@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"sim/internal/config"
-	"sim/internal/dashboard"
-	"sim/internal/store"
+	"entropy/internal/config"
+	"entropy/internal/dashboard"
+	"entropy/internal/store"
 )
 
 func TestReportPage(t *testing.T) {
-	c, err := config.Load("../../examples/report/sim.yaml")
+	c, err := config.Load("../../examples/report/entropy.yaml")
 	if err != nil || len(c.Warnings) > 0 {
 		t.Fatal(err, c)
 	}

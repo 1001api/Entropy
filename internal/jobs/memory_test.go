@@ -9,11 +9,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"sim/internal/config"
-	"sim/internal/metrics"
-	"sim/internal/sim"
-	"sim/internal/store"
-	"sim/internal/testshop"
+	"entropy/internal/config"
+	"entropy/internal/metrics"
+	"entropy/internal/simulation"
+	"entropy/internal/store"
+	"entropy/internal/testshop"
 )
 
 type shopSample struct {
@@ -59,11 +59,11 @@ func memoryShop(t testing.TB, c *config.Config, duration time.Duration) ([]shopS
 	q := make(deadlines, c.Size)
 	for i := range q {
 		id := int64(i + 1)
-		u, err := sim.NewUser(c, id, world.Seed)
+		u, err := simulation.NewUser(c, id, world.Seed)
 		if err != nil {
 			t.Fatal(err)
 		}
-		due := start.Add(sim.Delay(u.FirstVisit(c, world.Virtual), c.Scale))
+		due := start.Add(simulation.Delay(u.FirstVisit(c, world.Virtual), c.Scale))
 		q[i] = event{userID: id, generation: 1, due: due, live: &session{user: u}}
 	}
 	startup := time.Since(start)

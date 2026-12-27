@@ -4,6 +4,9 @@
 docs/
 
 # Local simulation settings and data
+/entropy.yaml
+/entropy.yml
+.entropy/
 /sim.yaml
 /sim.yml
 .sim/
@@ -17,6 +20,8 @@ docs/
 *.tmp
 
 # Go builds, tests and profiling
+/entropy
+/entropy.exe
 /sim
 /sim.exe
 /bin/

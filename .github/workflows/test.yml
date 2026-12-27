@@ -30,11 +30,11 @@ jobs:
           go-version-file: go.mod
       - name: Build and check the shop
         run: |
-          go build -o "$RUNNER_TEMP/sim" ./cmd/sim
+          go build -o "$RUNNER_TEMP/entropy" ./cmd/entropy
           go vet ./...
-          "$RUNNER_TEMP/sim" validate --config examples/shop/sim.yaml
-          "$RUNNER_TEMP/sim" dry-run --config examples/shop/sim.yaml
+          "$RUNNER_TEMP/entropy" validate --config examples/shop/entropy.yaml
+          "$RUNNER_TEMP/entropy" dry-run --config examples/shop/entropy.yaml
       - name: Run race and recovery tests
         run: |
           go test -race -count=1 ./...
-          go test ./cmd/sim -run '^TestJourney$' -count=3
+          go test ./cmd/entropy -run '^TestJourney$' -count=3

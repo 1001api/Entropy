@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"sim/internal/config"
-	"sim/internal/dashboard"
-	"sim/internal/store"
+	"entropy/internal/config"
+	"entropy/internal/dashboard"
+	"entropy/internal/store"
 )
 
 func TestSequenceResume(t *testing.T) {
-	c, err := config.Load("../../examples/sequence/sim.yaml")
+	c, err := config.Load("../../examples/sequence/entropy.yaml")
 	if err != nil || len(c.Warnings) > 0 {
 		t.Fatal(err, c)
 	}

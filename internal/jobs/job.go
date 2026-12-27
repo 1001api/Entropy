@@ -3,13 +3,13 @@ package jobs
 import (
 	"container/heap"
 	"context"
-	"sim/internal/sim"
+	"entropy/internal/simulation"
 	"time"
 )
 
 // Only the next event owns the session. Drop it on leave or failed commit.
 type session struct {
-	user sim.User
+	user simulation.User
 	id   int64
 }
 

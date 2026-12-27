@@ -46,11 +46,11 @@ Try the included TransJakarta example with 1,000 simulated riders and a local sa
 go run ./examples/transjakarta
 ```
 
-**2. Build Entropy and launch the dashboard** in the second terminal. The command-line tool is called `sim`.
+**2. Build Entropy and launch the dashboard** in the second terminal.
 
 ```sh
-go build -o sim ./cmd/sim
-./sim run --config examples/transjakarta/sim.yaml --ephemeral
+go build -o entropy ./cmd/entropy
+./entropy run --config examples/transjakarta/entropy.yaml --ephemeral
 ```
 
 **3. Watch a journey.** Open [127.0.0.1:8080](http://127.0.0.1:8080), check that the target is `127.0.0.1:18080`, and choose **Start**. Select **60×** to advance one simulated minute per second. Look for requests in the first terminal, then open **Behavior → Visitor journeys** to see which actions riders take together.
@@ -59,6 +59,8 @@ Choose **Stop**, then press Ctrl+C in both terminals. Closing the browser leaves
 
 > [!WARNING]
 > Use a disposable target and test accounts. Entropy sends real HTTP requests, including writes, with no request-rate cap. Local world files and backups can contain readable credentials. Discarding a world leaves changes to the target intact.
+
+New projects use `entropy.yaml` and store their world in `.entropy/`. To resume an existing world, pass its original file with `--config` and keep its `database.path` unchanged.
 
 ## How it works
 
@@ -75,7 +77,7 @@ flowchart LR
     F --> H[Dashboard]
 ```
 
-In the [transit scenario](examples/transjakarta/sim.yaml), a rider can choose a route only after learning which routes exist. This excerpt shows how the first response supplies an ID for the next request.
+In the [transit scenario](examples/transjakarta/entropy.yaml), a rider can choose a route only after learning which routes exist. This excerpt shows how the first response supplies an ID for the next request.
 
 ```yaml
 network:
@@ -110,16 +112,16 @@ The weights influence which eligible action wins. A rider can still leave before
 
 | Scenario | What to explore |
 | --- | --- |
-| [TransJakarta](examples/transjakarta/sim.yaml) | Commuters, students, and overnight riders |
-| [Shop](examples/shop/sim.yaml) | Product discovery, authentication, and checkout |
-| [Reading](examples/reading/sim.yaml) | Remembering articles across visits |
-| [Report](examples/report/sim.yaml) | Loading independent panels in parallel |
-| [Sequence](examples/sequence/sim.yaml) | Chaining and repeating requests |
-| [Daily routines](examples/time/sim.yaml) | How schedules affect activity |
+| [TransJakarta](examples/transjakarta/entropy.yaml) | Commuters, students, and overnight riders |
+| [Shop](examples/shop/entropy.yaml) | Product discovery, authentication, and checkout |
+| [Reading](examples/reading/entropy.yaml) | Remembering articles across visits |
+| [Report](examples/report/entropy.yaml) | Loading independent panels in parallel |
+| [Sequence](examples/sequence/entropy.yaml) | Chaining and repeating requests |
+| [Daily routines](examples/time/entropy.yaml) | How schedules affect activity |
 
 ## Documentation
 
-Open **Help → Docs** in the dashboard for walkthroughs, decision formulas, and the YAML, API, and CLI references. To preview a scenario offline, run `./sim dry-run --config examples/shop/sim.yaml`.
+Open **Help → Docs** in the dashboard for walkthroughs, decision formulas, and the YAML, API, and CLI references. To preview a scenario offline, run `./entropy dry-run --config examples/shop/entropy.yaml`.
 
 ## Tech stack
 
@@ -155,7 +157,7 @@ Stop any dashboard using port 8080 before running the integration tests.
 
 ```sh
 go test ./...
-go build -o sim ./cmd/sim
+go build -o entropy ./cmd/entropy
 ```
 
 ## License

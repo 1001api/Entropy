@@ -1,0 +1,337 @@
+package simulation
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"entropy/internal/config"
+	"entropy/internal/metrics"
+)
+
+type Result struct {
+	Requests                       []metrics.Request
+	Outcome                        string
+	Status                         int
+	Elapsed, Delay, RetryAfter     time.Duration
+	Metrics                        map[string]float64
+	Success, Rejected, VarsChanged bool
+}
+
+func IsWrite(a config.Action) bool {
+	switch a.Method {
+	case "POST", "PUT", "PATCH", "DELETE":
+		return true
+	}
+	return false
+}
+
+func Classify(status int, matched string) string {
+	if matched != "" {
+		return matched
+	}
+	if status >= 200 && status < 300 {
+		return "success"
+	}
+	return "application_error"
+}
+
+func request(ctx context.Context, c *config.Config, u *User, name string, a config.Action) (*http.Request, error) {
+	vars := u.inputs(c)
+	p, e := config.Resolve(a.Path, vars)
+	if e != nil {
+		return nil, e
+	}
+	path, ok := p.(string)
+	if !ok || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || origin(c) != u.Origin {
+		return nil, config.ErrMissing
+	}
+	var body io.Reader
+	if a.Body != nil {
+		obj, e := config.ResolveValue(a.Body, vars)
+		if e != nil {
+			return nil, e
+		}
+		b, e := json.Marshal(obj)
+		if e != nil {
+			return nil, e
+		}
+		body = bytes.NewReader(b)
+	}
+	req, e := http.NewRequestWithContext(ctx, a.Method, strings.TrimRight(c.BaseURL, "/")+path, body)
+	if e != nil {
+		return nil, e
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for _, k := range slices.Sorted(maps.Keys(a.Headers)) {
+		v, e := config.Resolve(a.Headers[k], vars)
+		text, ok := v.(string)
+		if e != nil || !ok {
+			return nil, config.ErrMissing
+		}
+		req.Header.Set(k, text)
+	}
+	if u.IdempotencyKey != "" && a.Idempotent {
+		req.Header.Set("Idempotency-Key", u.IdempotencyKey)
+	}
+	u.authorize(req, name)
+	return req, nil
+}
+
+func evaluate(c *config.Config, a config.Action, u *User, data map[string]any, result *Result) error {
+	vars := c.WithTime(u.Vars, u.LastStep, u.Persona, u.Seed)
+	vars["$"] = data
+	matched := ""
+	for _, key := range slices.Sorted(maps.Keys(a.Outcomes)) {
+		o := a.Outcomes[key]
+		if o.Status != 0 && o.Status != result.Status {
+			continue
+		}
+		ok, e := config.Match(o.When, vars)
+		if e != nil {
+			return e
+		}
+		if !ok {
+			continue
+		}
+		if matched != "" {
+			return config.ErrMissing
+		}
+		matched = key
+	}
+	outcome := Classify(result.Status, matched)
+	if _, explicit := a.Outcomes["success"]; explicit && matched == "" {
+		outcome = "application_error"
+	}
+	if matched == "" && outcome != "success" {
+		result.Outcome = outcome
+		return nil
+	}
+	counters := map[string]float64{}
+	for key, operations := range a.Outcomes[outcome].Metrics {
+		for op, v := range operations {
+			if s, ok := v.(string); ok {
+				var e error
+				v, e = config.Response(s, data)
+				if e != nil {
+					return e
+				}
+			}
+			delta, e := metrics.Delta(op, v)
+			if e != nil {
+				return e
+			}
+			counters[key] += delta
+		}
+	}
+	changed, err := config.Apply(a, outcome, u.Vars, data)
+	if err != nil {
+		return err
+	}
+	result.VarsChanged = changed
+	result.Success = outcome == "success"
+	result.Rejected = !result.Success
+	result.Outcome, result.Metrics = outcome, counters
+	return nil
+}
+
+func retryAfter(s string) time.Duration {
+	if n, e := strconv.ParseUint(s, 10, 33); e == nil {
+		return time.Duration(n) * time.Second
+	}
+	if d, e := http.ParseTime(s); e == nil {
+		return max(0, time.Until(d))
+	}
+	return 0
+}
+
+type reply struct {
+	result Result
+	resp   *http.Response
+	data   map[string]any
+}
+
+type InFlightKey struct{}
+
+// Only the network and JSON decoding run concurrently. The visitor has one owner.
+func fetch(client *http.Client, req *http.Request) reply {
+	if n, ok := req.Context().Value(InFlightKey{}).(*atomic.Int64); ok {
+		n.Add(1)
+		defer n.Add(-1)
+	}
+	start := time.Now()
+	resp, err := client.Do(req)
+	r := reply{resp: resp, result: Result{Outcome: "network_error", Elapsed: time.Since(start)}}
+	if err != nil {
+		return r
+	}
+	defer resp.Body.Close()
+	resp.Request = req
+	r.result.Status = resp.StatusCode
+	r.result.RetryAfter = retryAfter(resp.Header.Get("Retry-After"))
+	const limit = 2 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	r.result.Elapsed = time.Since(start)
+	if err == nil {
+		r.result.Outcome = "invalid_response"
+		if len(body) <= limit && (len(body) == 0 || config.DecodeJSON(body, &r.data) == nil && r.data != nil) {
+			r.result.Outcome = ""
+		}
+	}
+	return r
+}
+
+func (r reply) apply(c *config.Config, u *User, name string, a config.Action) Result {
+	result := r.result
+	if result.Outcome == "" && evaluate(c, a, u, r.data, &result) != nil {
+		result.Outcome = "invalid_response"
+	}
+	u.updateAuth(a, name, result, r.data, r.resp)
+	return result
+}
+
+func page(c *config.Config, u *User, name string, actions []config.Action, requests []*http.Request, client *http.Client) Result {
+	replies := make([]reply, len(requests))
+	start := time.Now()
+	var wg sync.WaitGroup
+	// Bound the concurrent connections opened by a single visitor.
+	for worker := range min(8, len(requests)) {
+		wg.Go(func() {
+			for i := worker; i < len(requests); i += 8 {
+				replies[i] = fetch(client, requests[i])
+			}
+		})
+	}
+	wg.Wait()
+	result := Result{Success: true, Outcome: "success", Elapsed: time.Since(start), Metrics: map[string]float64{}}
+	for i, r := range replies {
+		child := r.apply(c, u, name, actions[i])
+		path, _, _ := strings.Cut(actions[i].Path, "?")
+		result.Requests = append(result.Requests, metrics.Request{Method: actions[i].Method, Endpoint: path, Duration: child.Elapsed, Outcome: child.Outcome, Status: child.Status, Rejected: child.Rejected, Counters: child.Metrics})
+		result.RetryAfter = max(result.RetryAfter, child.RetryAfter)
+		result.VarsChanged = result.VarsChanged || child.VarsChanged
+		for key, value := range child.Metrics {
+			result.Metrics[key] += value
+		}
+		if !child.Success && (result.Success || result.Rejected && !child.Rejected) {
+			result.Success, result.Rejected, result.Outcome, result.Status = false, child.Rejected, child.Outcome, child.Status
+		}
+	}
+	return result
+}
+
+func Step(ctx context.Context, c *config.Config, u *User, name string, client *http.Client) (Result, error) {
+	if u.LastStep.IsZero() {
+		u.LastStep = time.Now().In(c.Zone)
+	}
+	if name == "wait" {
+		return Result{Outcome: "wait", Success: true, Delay: 5*time.Minute + time.Duration(u.rng().Int63n(int64(10*time.Minute)))}, nil
+	}
+	if name == "wake" {
+		u.VisitStart = u.LastStep
+		u.Active = true
+		u.Fatigue = 0
+		u.Frustration *= .25
+		return Result{Outcome: name, Success: true, Delay: time.Second}, nil
+	}
+	if name == "leave" {
+		u.Leave()
+		return Result{Outcome: name, Success: true, Delay: u.nextVisit(c, false, u.LastStep)}, nil
+	}
+	step, _ := u.Position(c, name)
+	a := RequestAction(c, name, step)
+	u.expire(time.Now())
+	result := Result{Outcome: "invalid_request", Delay: time.Second}
+	if step > 0 {
+		defer func() {
+			if !result.Success {
+				u.stopSequence()
+				u.Last, u.History[name] = name, u.LastStep
+			}
+		}()
+	}
+	if a.Method == "" && len(a.Parallel) == 0 || u.Blocked[name] || a.Auth && u.Token == "" && len(u.Cookies) == 0 {
+		return result, nil
+	}
+	actions := a.Parallel
+	if len(actions) == 0 {
+		actions = []config.Action{a}
+	}
+	requests := make([]*http.Request, len(actions))
+	for i, child := range actions {
+		req, err := request(ctx, c, u, name, child)
+		if err != nil {
+			u.Pending = ""
+			u.Frustration += .5
+			return result, nil
+		}
+		if a.Auth && u.Token == "" && req.Header.Get("Cookie") == "" {
+			u.Cookies = nil
+			u.Pending = name
+			return result, nil
+		}
+		requests[i] = req
+	}
+	if client == nil {
+		client = http.DefaultClient
+	}
+	local := *client
+	local.Jar = nil
+	if local.Timeout <= 0 {
+		local.Timeout = 15 * time.Second
+	}
+	local.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if u.Pending == name {
+		u.Pending = ""
+	}
+	if len(a.Parallel) > 0 {
+		result = page(c, u, name, actions, requests, &local)
+	} else {
+		result = fetch(&local, requests[0]).apply(c, u, name, a)
+	}
+	if !result.Success && !result.Rejected && IsWrite(a) && (result.Outcome == "network_error" || result.Outcome == "invalid_response" && result.Status/100 == 2) {
+		u.Block(name)
+	}
+	if result.Success && u.advance(c, name, a, result.Elapsed) {
+		result.Delay = 0
+		return result, nil
+	}
+	if result.Success && name == u.Goal {
+		u.Goal = ""
+	}
+	u.Last = name
+	u.History[name] = u.LastStep
+	u.Fatigue += .03
+	r := u.rng()
+	result.Delay = time.Duration((1 + 5*r.Float64()) * (1.5 - u.trait("impulsiveness")) * float64(time.Second))
+	routine := c.RoutineAt(u.LastStep, u.Persona, u.Seed)
+	if routine.Attention != nil {
+		result.Delay = time.Duration(float64(result.Delay) * (2 - *routine.Attention))
+	}
+	if !result.Success || result.Elapsed > time.Duration((1+5*u.trait("patience"))*float64(time.Second)) {
+		u.Frustration += .6 - .4*u.trait("patience")
+		result.Delay += time.Duration(u.Frustration * 10 * float64(time.Second))
+		if a.OnError == "leave" {
+			u.Leave()
+			u.Reason = "Left after a slow or failed action"
+			result.Delay += u.Arrival(c, u.LastStep)
+		}
+		if a.OnError == "wait" {
+			result.Delay += time.Minute
+		}
+	} else {
+		u.Frustration *= .5
+	}
+	return result, nil
+}

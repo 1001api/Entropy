@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"entropy/internal/store"
 	"github.com/cockroachdb/pebble/v2"
-	"sim/internal/store"
 )
 
 //go:embed web/dist

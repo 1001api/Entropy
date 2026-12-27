@@ -8,14 +8,14 @@ import (
 )
 
 func TestReadEditorExample(t *testing.T) {
-	doc, err := ReadEditor("../../examples/shop/sim.yaml")
+	doc, err := ReadEditor("../../examples/shop/entropy.yaml")
 	if err != nil || doc.Version == "" || doc.Config["features"] == nil {
 		t.Fatal(err)
 	}
 }
 
 func TestEditorUpdate(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sim.yaml")
+	path := filepath.Join(t.TempDir(), "entropy.yaml")
 	original := prefix + "# keep me\n" + inline + "\n"
 	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestEditorUpdate(t *testing.T) {
 }
 
 func TestEditorRejectsInvalidAndUnsupported(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sim.yaml")
+	path := filepath.Join(t.TempDir(), "entropy.yaml")
 	if err := os.WriteFile(path, []byte(prefix+inline), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestEditorRejectsInvalidAndUnsupported(t *testing.T) {
 }
 
 func TestEditorReferencedFeatures(t *testing.T) {
-	path := "../../examples/shop/sim.yaml"
+	path := "../../examples/shop/entropy.yaml"
 	doc, err := ReadEditor(path)
 	if err != nil {
 		t.Fatal(err)

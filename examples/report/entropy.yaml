@@ -1,0 +1,25 @@
+base_url: http://127.0.0.1:18080
+database: {path: ./.entropy}
+population: {size: 1}
+features:
+  reports:
+    actions:
+      discover:
+        method: GET
+        path: /reports
+        requires:
+          session.report_id: {exists: false}
+        capture:
+          session.report_id: $.data.id
+      view:
+        category: consumption
+        once: day
+        parallel:
+          - method: GET
+            path: /reports/${session.report_id}/summary
+            capture:
+              memory.title: $.title
+          - method: GET
+            path: /reports/${session.report_id}/chart
+          - method: GET
+            path: /reports/${session.report_id}/comments

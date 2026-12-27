@@ -1,0 +1,24 @@
+base_url: http://127.0.0.1:18080
+database: {path: ./.entropy}
+population: {size: 1}
+features:
+  reports:
+    actions:
+      publish:
+        once: day
+        steps:
+          - method: POST
+            path: /reports
+            capture:
+              session.report: $.id
+          - method: POST
+            path: /reports/${session.report}/samples
+            repeat: 3
+            body: {value: "$random.int(1, 100)"}
+          - method: POST
+            path: /reports/${session.report}/publish
+            outcomes:
+              success:
+                status: 201
+                metrics:
+                  published: {increment: 1}

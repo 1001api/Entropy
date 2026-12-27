@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sync"
 
-	"sim/internal/config"
+	"entropy/internal/config"
 )
 
 func registerEditor(mux *http.ServeMux, path string) {

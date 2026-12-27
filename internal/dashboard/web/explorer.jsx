@@ -300,7 +300,7 @@ function DownloadPage({ rows, name }) {
   }, [rows])
   return (
     !!rows?.length && (
-      <a className={button} href={url} download={'sim-' + name + '.json'}>
+      <a className={button} href={url} download={'entropy-' + name + '.json'}>
         <Download size={15} />
         Page JSON
       </a>

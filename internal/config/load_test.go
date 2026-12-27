@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	c, e := Load("../../examples/shop/sim.yaml")
+	c, e := Load("../../examples/shop/entropy.yaml")
 	if e != nil || len(c.Warnings) != 0 || c.Actions["products.list"].Path != "/products" || c.Actions["orders.checkout"].Cooldown.Minutes() != 5 {
 		t.Fatal(e)
 	}
@@ -19,7 +19,7 @@ const inline = "features: {p: {actions: {list: {method: GET, path: /items}}}}"
 
 func loadText(t *testing.T, s string) (*Config, error) {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "sim.yaml")
+	p := filepath.Join(t.TempDir(), "entropy.yaml")
 	if err := os.WriteFile(p, []byte(s), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestValidation(t *testing.T) {
 	if e != nil || c.Scale != 1 || c.Actions["p.list"].Category != "general" {
 		t.Fatal(e)
 	}
-	for _, s := range []string{"features: {p: sim.yaml}", "features: {p: missing.yaml}", inline + "\nunknown: secret", inline + "\n" + inline, "simulation: {time_scale: 0}\n" + inline, "simulation: {timezone: Bad}\n" + inline, strings.Replace(inline, "method", "mthod", 1)} {
+	for _, s := range []string{"features: {p: entropy.yaml}", "features: {p: missing.yaml}", inline + "\nunknown: secret", inline + "\n" + inline, "simulation: {time_scale: 0}\n" + inline, "simulation: {timezone: Bad}\n" + inline, strings.Replace(inline, "method", "mthod", 1)} {
 		if _, e := loadText(t, prefix+s); e == nil || strings.Contains(e.Error(), "secret") {
 			t.Error(s, e)
 		}
@@ -60,11 +60,11 @@ func TestData(t *testing.T) {
 
 func TestRelativeData(t *testing.T) {
 	dir := t.TempDir()
-	f := filepath.Join(dir, "sim.yaml")
+	f := filepath.Join(dir, "entropy.yaml")
 	for p, body := range map[string]string{
-		"users.csv":  "email,password\nuser@example.invalid,secret",
-		"items.yaml": "- id: 5",
-		"sim.yaml":   strings.Replace(prefix, "size: 1", "size: 1, accounts: users.csv", 1) + "datasets: {products: items.yaml}\n" + strings.Replace(inline, "path: /items", "path: /items, body: $dataset.products.random.id", 1),
+		"users.csv":    "email,password\nuser@example.invalid,secret",
+		"items.yaml":   "- id: 5",
+		"entropy.yaml": strings.Replace(prefix, "size: 1", "size: 1, accounts: users.csv", 1) + "datasets: {products: items.yaml}\n" + strings.Replace(inline, "path: /items", "path: /items, body: $dataset.products.random.id", 1),
 	} {
 		if err := os.WriteFile(filepath.Join(dir, p), []byte(body), 0600); err != nil {
 			t.Fatal(err)
@@ -84,7 +84,7 @@ func TestRelativeData(t *testing.T) {
 
 func TestFeatureDiagnostics(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "sim.yaml")
+	path := filepath.Join(dir, "entropy.yaml")
 	feature := filepath.Join(dir, "products.yaml")
 	if err := os.WriteFile(path, []byte(prefix+"features: {products: products.yaml}"), 0600); err != nil {
 		t.Fatal(err)
@@ -108,8 +108,8 @@ func TestDatabasePath(t *testing.T) {
 	withStorage := func(value string) (*Config, error) {
 		return loadText(t, strings.Replace(prefix, "path: ./state", value, 1)+inline)
 	}
-	c, err := withStorage("path: .sim")
-	if err != nil || !filepath.IsAbs(c.Database.Path) || filepath.Base(c.Database.Path) != ".sim" {
+	c, err := withStorage("path: .entropy")
+	if err != nil || !filepath.IsAbs(c.Database.Path) || filepath.Base(c.Database.Path) != ".entropy" {
 		t.Fatal(c, err)
 	}
 	for _, s := range []string{"", "path: ' '", "unknown: value"} {

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"entropy/internal/metrics"
 	"github.com/cockroachdb/pebble/v2"
-	"sim/internal/metrics"
 )
 
 type RecentVisitor struct {

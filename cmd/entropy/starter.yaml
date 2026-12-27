@@ -1,0 +1,18 @@
+base_url: http://127.0.0.1:18080
+database:
+  path: ./.entropy
+population:
+  size: 1
+simulation:
+  timezone: UTC
+  time_scale: 10
+features:
+  greeting:
+    actions:
+      read:
+        method: GET
+        path: /hello.json
+        once: day
+        weight: 100
+        capture:
+          memory.message: $.data.message

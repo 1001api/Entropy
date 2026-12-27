@@ -39,7 +39,7 @@ function Draw() {
 }
 
 const topics = {
-  'Math of Sim': {
+  'Math of Entropy': {
     'Action probabilities': <>
       <p>Why does Read have a 66.7% chance when it carries three times the weight of Search? The visitor has a third option. They can leave.</p>
       <Draw />
@@ -53,9 +53,9 @@ const topics = {
           <span className="px-3">L + Σ S<sub>j</sub></span>
         </span>
       </blockquote>
-      <p>Substitute L in the numerator for the probability of leaving. At 1× the total is 0.45. Sim draws uniformly from zero up to that total, excluding the upper bound. In sorted action order, Read takes the first 0.30, Search the next 0.10 and Leave the last 0.05. A draw of 0.36 selects Search.</p>
-      <h2>How Sim scores an action</h2>
-      <p>Blocks, once limits, cooldowns, forbidden repeats, unmet conditions and missing inputs can remove an action. For eligible actions Sim calculates a relative score.</p>
+      <p>Substitute L in the numerator for the probability of leaving. At 1× the total is 0.45. Entropy draws uniformly from zero up to that total, excluding the upper bound. In sorted action order, Read takes the first 0.30, Search the next 0.10 and Leave the last 0.05. A draw of 0.36 selects Search.</p>
+      <h2>How Entropy scores an action</h2>
+      <p>Blocks, once limits, cooldowns, forbidden repeats, unmet conditions and missing inputs can remove an action. For eligible actions Entropy calculates a relative score.</p>
       <blockquote>S<sub>i</sub> = weight × max(0, affinity) × auth × history × modifiers × goal ÷ (1 + fatigue)</blockquote>
       <ul>
         <li><b>Affinity</b> defaults to 0.5 plus the category trait. Discovery uses curiosity, creation uses patience, social uses sociability, management uses consistency, transaction and destructive use impulsiveness, and general and consumption use engagement. Custom affinity replaces this with 1 + Σ coefficient × (trait − 0.5).</li>
@@ -84,7 +84,7 @@ const topics = {
       <p>At 10×, a simulated half hour takes three minutes on the wall clock before worker lag. HTTP latency, token expiry and Retry-After still use wall time.</p>
       <blockquote>Wall delay = simulated delay ÷ speed</blockquote>
       <h2>First arrival</h2>
-      <p>By default Sim spreads first visits uniformly over one simulated hour for multiple visitors or a persona with a routine. A lone visitor without a routine gets up to ten simulated minutes. Sleeping visitors wait for waking hours.</p>
+      <p>By default Entropy spreads first visits uniformly over one simulated hour for multiple visitors or a persona with a routine. A lone visitor without a routine gets up to ten simulated minutes. Sleeping visitors wait for waking hours.</p>
       <h2>Return visits</h2>
       <blockquote>Default interval = (5 − 4 × engagement) hours</blockquote>
       <p>A routine interval overrides a persona interval, which overrides the default. Multiply the interval by 0.5 + U, where U is uniform in [0, 1). Engagement 0.5 gives a three-hour default and a delay from 1.5 to just under 4.5 simulated hours before wake and return windows apply.</p>
@@ -92,12 +92,12 @@ const topics = {
       <p>Check the next deadline on <a href="#overview">Overview</a>. A due time is the earliest dispatch time. Compare lag with request duration in <a href="#events">Events</a>.</p>
     </>,
     'Population and randomness': <>
-      <p>Persona shares divide the population by visitor ID. Sim walks the configured personas in order and chooses the first one that satisfies this condition.</p>
+      <p>Persona shares divide the population by visitor ID. Entropy walks the configured personas in order and chooses the first one that satisfies this condition.</p>
       <blockquote>Visitor ID ≤ cumulative share × population size</blockquote>
       <p>For 10 visitors and shares of 25% and 75%, the first cutoff is 2.5. IDs 1 and 2 get the first persona. IDs 3 through 10 get the second. Small populations can miss a low-share persona entirely.</p>
       <Population />
       <h2>What the seed controls</h2>
-      <p>Sim combines the seed and visitor ID with bitwise XOR. Default wake hours are drawn from 6 through 9 and bed hours from 21 through 23. Each default trait is a uniform draw in [0, 1). Persona settings can override hours and traits.</p>
+      <p>Entropy combines the seed and visitor ID with bitwise XOR. Default wake hours are drawn from 6 through 9 and bed hours from 21 through 23. Each default trait is a uniform draw in [0, 1). Persona settings can override hours and traits.</p>
       <p>Existing visitors retain their traits. Compare new visitors in <a href="#users">People</a>. The seed alone cannot reproduce response times, backend state or generated passwords.</p>
     </>,
     'Counting and conversion': <>
@@ -130,21 +130,21 @@ const topics = {
   },
   'Get started': {
     'Your first request': <>
-      <p>Use a disposable target. Sim sends real HTTP requests directly to the configured API, including writes, without a request-rate cap.</p>
+      <p>Use a disposable target. Entropy sends real HTTP requests directly to the configured API, including writes, without a request-rate cap.</p>
       <h2>Serve a local response</h2>
       <p>In a terminal with Python 3, serve a single JSON file. Leave this process running.</p>
       <pre>{`target=$(mktemp -d)
 printf '%s\\n' '{"data":{"message":"hello"}}' > "$target/hello.json"
 python3 -m http.server 18080 --bind 127.0.0.1 --directory "$target"`}</pre>
       <h2>Run the starter</h2>
-      <p>Use Create configuration if no files exist. Otherwise use a starter created with <code>sim init</code> in a fresh directory. In <a href="#configuration">Configuration</a>, verify the target is http://127.0.0.1:18080, the population is one and the action reads /hello.json. Choose a timezone where it is daytime and save.</p>
+      <p>Use Create configuration if no files exist. Otherwise use a starter created with <code>entropy init</code> in a fresh directory. In <a href="#configuration">Configuration</a>, verify the target is http://127.0.0.1:18080, the population is one and the action reads /hello.json. Choose a timezone where it is daytime and save.</p>
       <p>Choose Start. In <a href="#users">People</a>, inspect visitor 1 for greeting.read with status 200. Check the terminal for the GET. At 10×, the initial daytime spread is up to one wall minute. The visitor may leave early and can only attempt the read once per simulated day.</p>
       <p>Choose Stop, then press Ctrl+C in the Python terminal. If nothing happened, check <a href="#docs/no-traffic">No traffic</a>.</p>
     </>,
-    'How Sim works': <>
+    'How Entropy works': <>
       <p>A world stores visitors across runs. A persona sets shared traits and routines. Each visitor has an identity, memory, a schedule and a history.</p>
       <h2>One visit</h2>
-      <p>A visitor wakes, chooses an eligible action, receives a response and eventually leaves. A decision can also produce a wait without sending a request. Sim calls APIs directly and does not run frontend JavaScript.</p>
+      <p>A visitor wakes, chooses an eligible action, receives a response and eventually leaves. A decision can also produce a wait without sending a request. Entropy calls APIs directly and does not run frontend JavaScript.</p>
       <p>An action can contain independent parallel requests or ordered steps that use earlier results. Session data lasts for the visit. Memory can carry a captured value into a later visit. See <a href="#docs/action-probabilities">how choices work</a>.</p>
     </>,
     'Control a run': <>
@@ -220,11 +220,11 @@ python3 -m http.server 18080 --bind 127.0.0.1 --directory "$target"`}</pre>
       <p>A blocked write may already have reached the target. In <a href="#blocked">Blocked actions</a>, note the visitor ID and exact action name. Check the target records, including earlier steps of a sequence. Keep the block if another attempt could duplicate a write.</p>
       <h2>Allow a future attempt</h2>
       <p>Only after confirming replay is safe, stop the run and close the dashboard server with Ctrl+C to release its lock. Substitute the correct configuration, world, visitor and action in this example.</p>
-      <pre>./sim unblock --config examples/shop/sim.yaml --world shop --user 7 --action orders.checkout</pre>
+      <pre>./entropy unblock --config examples/shop/entropy.yaml --world shop --user 7 --action orders.checkout</pre>
       <p>This removes one block and sends no request. A future eligible attempt can start from the beginning with a new key. The command cannot recover missing response data.</p>
     </>,
     'Shared history and credentials': <>
-      <p>Configurations with the same database path and world name share history and credentials. Relative database paths resolve beside the YAML file. The starter uses <code>./.sim</code>.</p>
+      <p>Configurations with the same database path and world name share history and credentials. Relative database paths resolve beside the YAML file. The starter uses <code>./.entropy</code>.</p>
       <h2>Protect stored data</h2>
       <p>World files and backups can contain readable passwords, tokens and cookies. Restrict access and use test accounts. Keep the dashboard local. Anyone with access can read inline secrets, change settings and start traffic.</p>
       <p>Reset clears the local world but leaves target data intact. Starting fresh can repeat earlier writes. Check the target before changing worlds.</p>

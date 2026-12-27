@@ -2,8 +2,8 @@
 
 transjakarta:
 	npm --prefix internal/dashboard/web run build
-	go run ./cmd/sim run --config examples/transjakarta/sim.yaml
+	go run ./cmd/entropy run --config examples/transjakarta/entropy.yaml
 
 run:
 	npm --prefix internal/dashboard/web run build
-	go run ./cmd/sim
+	go run ./cmd/entropy

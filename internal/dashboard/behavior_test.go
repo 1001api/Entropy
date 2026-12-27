@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"sim/internal/config"
-	"sim/internal/metrics"
-	"sim/internal/store"
+	"entropy/internal/config"
+	"entropy/internal/metrics"
+	"entropy/internal/store"
 )
 
 func TestBehaviorBuildsFilteredChronologicalJourneys(t *testing.T) {
@@ -18,7 +18,7 @@ func TestBehaviorBuildsFilteredChronologicalJourneys(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	c := &config.Config{Size: 1, Scale: 1, Zone: time.FixedZone("sim", 7*60*60), Actions: map[string]config.Action{}}
+	c := &config.Config{Size: 1, Scale: 1, Zone: time.FixedZone("entropy", 7*60*60), Actions: map[string]config.Action{}}
 	var user *store.LocalUser
 	_, err = db.Prepare(t.Context(), c, store.World{}, func(u *store.LocalUser, _ *store.Intent) { user = u; user.User.Persona = "Buyer" })
 	if err != nil {
