@@ -28,12 +28,14 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Build and check the shop
+      - name: Build and check the shop and agent skill
         run: |
           go build -o "$RUNNER_TEMP/entropy" ./cmd/entropy
           go vet ./...
           "$RUNNER_TEMP/entropy" validate --config examples/shop/entropy.yaml
           "$RUNNER_TEMP/entropy" dry-run --config examples/shop/entropy.yaml
+          "$RUNNER_TEMP/entropy" validate --config skills/entropy/assets/catalog.yaml
+          "$RUNNER_TEMP/entropy" dry-run --config skills/entropy/assets/catalog.yaml
       - name: Run race and recovery tests
         run: |
           go test -race -count=1 ./...

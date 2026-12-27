@@ -1,0 +1,35 @@
+# Example API contract: GET /products returns {"data":[{"id":42}]}.
+base_url: http://127.0.0.1:18080
+database: {path: ./.entropy}
+population:
+  size: 4
+  personas:
+    - name: browsers
+      share: 0.75
+      traits: {curiosity: 0.9}
+    - name: researchers
+      share: 0.25
+      traits: {engagement: 0.9}
+      return_interval: 2h
+simulation:
+  timezone: UTC
+  time_scale: 1
+features:
+  catalog:
+    actions:
+      browse:
+        method: GET
+        path: /products
+        category: discovery
+        cooldown: 30s
+        capture:
+          session.ids: $.data[*].id
+      inspect:
+        method: GET
+        path: /products/${session.ids.random}
+        category: consumption
+        weight: 2
+        requires:
+          session.ids: {exists: true}
+        capture:
+          memory.last_product: $.data.id

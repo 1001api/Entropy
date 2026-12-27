@@ -1,0 +1,37 @@
+# Model visitor choices
+
+Choose a small number of distinct goals from the application. In the
+[catalog example](../assets/catalog.yaml), browsers favor discovery and
+researchers favor consumption. With four visitors the assumed shares assign
+three browsers and one researcher. Shares are fractions totaling at most 1.
+Remaining visitors use generated defaults. Small groups may get no visitors.
+
+## Translate preferences into actions
+
+- Set persona `traits` between 0 and 1. Default category influences are
+  discovery → curiosity, consumption and general → engagement, creation →
+  patience, social → sociability, transaction and destructive → impulsiveness,
+  management → consistency. An action's `affinity` can override this mapping.
+- Give eligible actions relative `weight` (default 1, zero disables). A weight
+  of 2 gives twice the base weight of 1. Actual choices also depend on traits,
+  novelty, repetition, fatigue and the chance of leaving.
+- Use `requires` for hard prerequisites. Use `modifiers` for preferences, e.g.
+  `[{when: {time.weekend: {eq: true}}, multiply: 1.5}]`. Fatigue and frustration
+  increase the chance of leaving. Allow visitors to abandon a funnel.
+- Use `repeatable: false` to prevent consecutive use, `cooldown: 5m` for spacing
+  or `once: day` or `once: lifetime` for stronger limits.
+
+## Model time
+
+Set local time before choosing schedules. A persona's `awake: [16, 3]` crosses
+midnight. Use two distinct integer hours from 0 through 23. Spread first
+arrivals with `arrival_spread` and tune revisits with `return_interval` (both
+0–24h). A `return_action` such as `catalog.browse` must exist and should be
+reachable with a fresh session.
+
+For a commute, add a persona `routine` entry with `name: commute`,
+`days: [mon, tue, wed, thu, fri]`, `between: ["07:00", "09:00"]` and
+`budget: 10m`. Match `time.activity` against `commute`. For a shared peak,
+define a window under `simulation.periods` and match `time.periods.peak`
+against true for a window named `peak`. Increasing time scale can concentrate
+traffic. Start at 1 and check observed request rates before increasing it.

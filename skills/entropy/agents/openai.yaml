@@ -1,0 +1,4 @@
+interface:
+  display_name: "Entropy"
+  short_description: "Model HTTP visitors and validate Entropy scenarios"
+  default_prompt: "Use $entropy to inspect my API and create an offline-validated entropy.yaml scenario."

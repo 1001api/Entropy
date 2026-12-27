@@ -1,6 +1,9 @@
 # Local documentation and planning
 *.md
 !/README.md
+!/AGENTS.md
+!/skills/entropy/SKILL.md
+!/skills/entropy/references/*.md
 docs/
 
 # Local simulation settings and data

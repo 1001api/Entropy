@@ -13,8 +13,10 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-0D9488"></a>
 </p>
 <p align="center">
+  <a href="#ai-agents">AI agents</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
+  <a href="#the-math-behind-entropy">The math</a> ·
   <a href="#examples">Examples</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="#tech-stack">Tech stack</a>
@@ -35,6 +37,20 @@ With a fixed request script, you choose the sequence up front. With Entropy, you
 - **HTTP workflows** — Sign in, capture response values, chain requests, or fetch independent resources in parallel.
 - **Simulation clock** — Speed up time to explore daily routines and rush hours.
 - **Live dashboard** — Follow individual sessions, measure conversion, and compare latency across runs.
+
+## AI agents
+
+Open your API project in a coding agent and give it this prompt.
+
+> Follow the Entropy skill at https://github.com/1001api/Entropy/blob/main/skills/entropy/SKILL.md. Inspect my routes and tests, set up Entropy, and create an `entropy.yaml` with realistic visitor personas. Validate it offline, preview the first choices, and explain your assumptions. Stop before sending traffic.
+
+For repeated use, install the [skill](skills/entropy/SKILL.md) in your API project with the [Skills CLI](https://github.com/vercel-labs/skills).
+
+```sh
+npx skills add 1001api/Entropy --skill entropy
+```
+
+The skill includes setup instructions and a sample scenario. The Entropy executable is built separately.
 
 ## Quick start
 
@@ -97,6 +113,56 @@ choose_route:
 ```
 
 The weights influence which eligible action wins. A rider can still leave before choosing a route. Entropy calls the API directly, so browser rendering and frontend JavaScript are outside the simulation.
+
+## The math behind Entropy
+
+Entropy uses **agent-based simulation**. Each visitor has individual traits, a schedule and a memory. At each decision, Entropy uses **weighted random choice** to select among the visitor's available actions and the option to leave. An event queue schedules when each visitor acts again.
+
+**Is it a Markov chain?** Knowing the last action alone is insufficient to predict the next choice. The probabilities also depend on earlier actions, saved response values, fatigue and the current time. A Markov model would need to include that information in its state. Entropy computes probabilities from the visitor's current state and scenario rules each time, without a fixed action-to-action transition matrix.
+
+### 1. Determine which choices are available
+
+The visitor's schedule and visit budget can force a wait or departure. An ongoing sequence can determine the next request directly. When the visitor is free to choose, Entropy assigns a score of zero to blocked actions, actions on cooldown and actions with unmet requirements or missing inputs.
+
+### 2. Score actions and the option to leave
+
+For each eligible action, Entropy starts with its YAML weight and applies the visitor's preferences and current state.
+
+```text
+action score = weight × personality × adjustments ÷ (1 + fatigue)
+leave score  = (0.05 + frustration + fatigue) × (1.5 − engagement) ÷ attention
+```
+
+- **Personality** defaults to `0.5 + category trait`. Custom affinity coefficients replace that factor with `max(0, 1 + Σ coefficient × (trait − 0.5))`.
+- **Adjustments** multiply together. They account for novelty, repetition, registration status, matching scenario modifiers and the visitor's current goal. A goal triples the corresponding action's score.
+- **Attention** defaults to 1. Lower attention increases the score for leaving. At zero attention, the routine interrupts the visit before the draw.
+
+### 3. Convert scores into probabilities
+
+Entropy divides each score by the same total and draws one outcome from the resulting categorical distribution.
+
+```text
+total            = leave score + sum of all action scores
+P(choose action) = action score ÷ total
+P(leave)         = leave score ÷ total
+```
+
+Doubling one action's weight doubles its odds relative to every other unchanged choice. Its probability grows by less than double because the total also increases. If every action scores zero, the visitor leaves.
+
+### 4. Update state from the response
+
+Response values can unlock actions or change which rules match. Elapsed time and failures also affect the visitor's next decision.
+
+```text
+slow threshold = 1 + 5 × patience  (seconds)
+
+failed or slower than threshold → frustration increases by 0.6 − 0.4 × patience
+successful and within threshold → frustration halves
+```
+
+Fatigue reduces all action scores by the same factor, so their relative odds stay the same. It also raises the leave score. Together, these effects make departure more likely as a visit continues. At the start of the next visit, fatigue resets to zero and the visitor retains a quarter of their frustration.
+
+See the implementation of [choice and scoring](internal/simulation/choose.go), [response handling](internal/simulation/http.go) and [event scheduling](internal/jobs/job.go).
 
 ## Dashboard
 
