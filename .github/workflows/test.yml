@@ -1,4 +1,4 @@
-name: Test Sim
+name: Entropy CI
 
 on: [push, pull_request]
 
@@ -10,8 +10,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: internal/dashboard/web/package-lock.json
+      - name: Test and rebuild the dashboard
+        working-directory: internal/dashboard/web
+        run: |
+          npm ci
+          npm test
+          npm run build
+          git diff --exit-code -- dist
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Build and check the shop
