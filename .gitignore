@@ -1,0 +1,42 @@
+# Local documentation and planning
+*.md
+docs/
+
+# Local simulation settings and data
+/sim.yaml
+/sim.yml
+.sim/
+.overviewcheck/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+*.bak
+*.tmp
+
+# Go builds, tests and profiling
+/sim
+/sim.exe
+/bin/
+*.test
+*.test.exe
+*.prof
+*.pprof
+coverage.out
+coverage.html
+coverage/
+
+# Local credentials and tooling
+.env
+.env.*
+!.env.example
+.aws/
+.agents/
+.codex/
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

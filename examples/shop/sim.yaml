@@ -1,0 +1,27 @@
+base_url: http://127.0.0.1:18080
+database:
+  path: ./.sim
+population:
+  size: 10
+simulation:
+  timezone: Asia/Jakarta
+  time_scale: 1
+features:
+  products: ./products.yaml
+  orders: ./orders.yaml
+auth:
+  register:
+    method: POST
+    path: /register
+    body:
+      email: $user.email
+      password: $user.password
+  login:
+    method: POST
+    path: /login
+    body:
+      email: $user.email
+      password: $user.password
+  refresh:
+    method: POST
+    path: /refresh

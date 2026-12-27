@@ -1,0 +1,194 @@
+@import "tailwindcss" source(none);
+@source "./*.jsx";
+@source "./index.html";
+
+@theme {
+  --font-sans: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #eef2f7;
+  --color-slate-300: #708095;
+  --color-amber-600: #ac6a05;
+}
+
+:root:not(.light) {
+  color-scheme: dark;
+  --canvas: #0c131e;
+  --color-white: #172130;
+  --color-slate-50: #202e41;
+  --color-slate-100: #243245;
+  --color-slate-200: #354459;
+  --color-slate-300: #71849e;
+  --color-slate-600: #b3c2d6;
+  --color-slate-700: #cbd7e8;
+  --color-slate-800: #dce5f1;
+  --color-slate-900: #e7edf6;
+  --color-slate-950: #f5f8fc;
+  --color-teal-100: #124e50;
+  --color-teal-600: #2dd4bf;
+  --color-teal-700: #5eead4;
+  --color-teal-800: #72e9d9;
+  --color-teal-900: #99f6e4;
+  --color-teal-950: #ccfbf1;
+  --color-amber-600: #fbbf24;
+  --color-amber-800: #fcd34d;
+  --color-red-700: #fb7185;
+  --color-red-800: #fda4af;
+  --color-blue-700: #83baff;
+  --color-fuchsia-700: #e9a3ff;
+}
+
+.recharts-default-tooltip {
+  background-color: var(--color-slate-50) !important;
+  border-color: var(--color-slate-300) !important;
+}
+
+.event-line {
+  @apply grid items-center gap-x-3 gap-y-1 px-2 py-2 text-[13px];
+  grid-template-columns: 6rem 5rem minmax(0,1fr) minmax(7rem,18%) 9rem;
+}
+@media (width < 60rem) {
+  .event-line {grid-template-columns: 1fr 1fr 1fr}
+  .event-line > :nth-child(3) {grid-row: 1; grid-column: 1 / 3}
+  .event-line > :nth-child(2) {grid-row: 1; grid-column: 3; justify-self: end}
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrival:nth-child(2) {animation: incoming 700ms ease-out}
+}
+@keyframes incoming {
+  from {background-color: var(--color-teal-100)}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --settle: cubic-bezier(.2,.8,.2,1);
+  }
+  :where(button, a, summary, select, input, tbody tr) {
+    transition: background-color 150ms, color 150ms, border-color 150ms;
+  }
+  main h1, dialog[open], details[open] > :not(summary), tr:has(button[aria-expanded=true]) + tr > td > div {
+    animation: reveal 180ms var(--settle);
+  }
+  main :is(.rounded,.rounded-full)[style*="width"], main .rounded-t[style*="height"] {
+    transition: width 380ms var(--settle), height 380ms var(--settle);
+  }
+  .journey g {
+    transition: transform 500ms var(--settle), opacity 160ms ease-out;
+  }
+  .journey path {
+    transition: d 500ms var(--settle), stroke-width 500ms var(--settle);
+  }
+  @starting-style {
+    .journey g { opacity: 0 }
+    .journey path { stroke-width: 0 }
+  }
+}
+.journey g[role=button] { cursor: pointer }
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(3px) }
+}
+
+@media (forced-colors: none) {
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-right: 2rem;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 1rem center, right .75rem center;
+    background-size: .25rem .25rem;
+    background-repeat: no-repeat;
+  }
+}
+
+.sidebar {
+  width: 240px;
+  overflow: clip;
+}
+
+.sidebar:not(.compact) > div {
+  min-width: 239px;
+}
+
+.sidebar.compact {
+  width: 64px;
+}
+
+.sidebar + main {
+  margin-left: 240px;
+}
+
+.sidebar.compact + main {
+  margin-left: 64px;
+}
+
+.sidebar nav {
+  scrollbar-width: thin;
+}
+
+.sidebar.compact nav {
+  scrollbar-width: none;
+}
+
+.sidebar-link {
+  margin-inline: 4px;
+  @apply relative flex min-h-11 flex-1 items-center gap-3 rounded-lg px-3 font-medium text-slate-700 hover:bg-slate-200/60 md:min-h-9;
+}
+
+.sidebar-link + .sidebar-link {
+  margin-top: 4px;
+}
+
+.sidebar-link[aria-current] {
+  @apply bg-teal-100/70 font-semibold text-teal-900;
+}
+
+.compact .sidebar-link {
+  @apply self-stretch justify-center px-0;
+}
+
+.sidebar-button {
+  @apply grid size-9 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-200/60 hover:text-slate-900;
+}
+
+body:has(.sidebar-drawer[open]) {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar, .sidebar + main {
+    transition: width 180ms var(--settle), margin-left 180ms var(--settle);
+  }
+
+  .sidebar-drawer[open] {
+    animation: open-drawer 180ms var(--settle);
+  }
+
+  @keyframes open-drawer {
+    from { transform: translateX(-100%); }
+  }
+}
+
+.guide {
+  @apply text-base leading-7 text-slate-700;
+  h1 + p { @apply mt-4 text-lg leading-7; }
+  h2 { @apply mt-8 text-xl font-semibold tracking-tight text-slate-950; }
+  p, ul, pre, table { @apply mt-3; }
+  ul { @apply list-disc space-y-2 pl-5 marker:text-teal-700; }
+  b { @apply font-semibold text-slate-950; }
+  a { @apply font-medium text-teal-800 underline decoration-teal-600/50 underline-offset-3 hover:decoration-current; }
+  footer a { @apply flex items-center gap-2; }
+  footer svg { @apply shrink-0; }
+  blockquote { @apply my-5 bg-slate-50 px-4 py-5 text-center font-serif text-xl leading-8 text-teal-950; }
+  pre { @apply rounded-lg bg-slate-50 p-4 font-mono text-sm whitespace-pre-wrap; }
+  table { @apply w-full text-left text-sm; }
+  th, td { @apply border-b border-slate-200 p-2; }
+}
+
+.guide .calculator {
+  @apply my-6 space-y-4 rounded-xl bg-slate-50 p-4 sm:p-6;
+  figcaption { @apply font-semibold text-slate-950; }
+  output { @apply block border-t border-slate-200 pt-3 text-base; }
+  small { @apply block text-sm leading-6 text-slate-600; }
+}

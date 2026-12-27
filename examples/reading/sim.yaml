@@ -1,0 +1,41 @@
+base_url: http://127.0.0.1:18080
+database:
+  path: ./.sim
+population:
+  size: 10
+  personas:
+    - name: regulars
+      share: 0.3
+      traits: {engagement: 0.9, curiosity: 0.8}
+simulation:
+  timezone: UTC
+  time_scale: 10
+
+features:
+  articles:
+    actions:
+      discover:
+        method: GET
+        path: /index.json
+        category: discovery
+        weight: 10
+        requires:
+          session.unread: {exists: false}
+        capture:
+          session.unread: $.articles[*].id
+      read:
+        method: GET
+        path: /${session.unread.random}.json
+        category: consumption
+        weight: 5
+        repeatable: true
+        outcomes:
+          success:
+            status: 200
+            remove:
+              session.unread: $.id
+            append:
+              memory.recent: {value: $.id, unique: true, limit: 10}
+            metrics:
+              reads: {increment: 1}
+              words: {add: $.words}

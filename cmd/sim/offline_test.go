@@ -1,0 +1,51 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestStarter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sim.yaml")
+	args := []string{"init", "--config", path}
+	if err := execute(t.Context(), args); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute(t.Context(), []string{"dry-run", "--config", path}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("keep me"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute(t.Context(), args); !os.IsExist(err) {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "keep me" {
+		t.Fatal("overwrote existing file", err)
+	}
+}
+
+func TestShopPreview(t *testing.T) {
+
+	c, err := load("../../examples/shop/sim.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Database.Path = "never-print"
+	var buf bytes.Buffer
+	if err := preview(&buf, c); err != nil {
+		t.Fatal(err)
+	}
+	s := buf.String()
+	for _, want := range []string{"products.list GET weight=", "products.detail GET weight=0 auth=false inputs=[$session.products.random] missing=$session.products.random", "orders.checkout POST weight=0 auth=true", "auth.login POST inputs=[$user.email, $user.password]"} {
+		if !strings.Contains(s, want) {
+			t.Error(s)
+		}
+	}
+	if strings.Contains(s, "never-print") || strings.Contains(s, "products.list GET weight=0 ") {
+		t.Error(s)
+	}
+}

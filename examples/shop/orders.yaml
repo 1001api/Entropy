@@ -1,0 +1,41 @@
+actions:
+  checkout:
+    method: POST
+    path: /orders
+    auth: true
+    category: transaction
+    weight: 20
+    cooldown: 5m
+
+    requires:
+      session.cart.count:
+        gt: 0
+      memory.balance:
+        gte: $session.cart.total
+
+    body:
+      cart_id: $session.cart.id
+      address_id: $memory.address.id
+
+    modifiers:
+      - when:
+          session.cart.count:
+            gt: 5
+        multiply: 1.5
+
+    outcomes:
+      success:
+        status: 201
+        metrics:
+          orders: {increment: 1}
+          revenue: {add: $.data.total}
+        capture:
+          memory.last_order: $.data.id
+        clear:
+          - session.cart
+
+      insufficient_balance:
+        status: 422
+        when:
+          $.code:
+            eq: INSUFFICIENT_BALANCE

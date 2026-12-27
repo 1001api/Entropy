@@ -1,0 +1,44 @@
+package jobs
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sim/internal/config"
+	"sim/internal/sim"
+	"sim/internal/store"
+	"time"
+)
+
+type Engine struct {
+	Config *config.Config
+	World  store.World
+	HTTP   *http.Client
+}
+
+func (w *Engine) execute(ctx context.Context, s *store.Step) error {
+	e := &s.Event
+	var err error
+	r := sim.Result{Outcome: "uncertain", Delay: time.Minute}
+	if !s.Uncertain {
+		r, err = sim.Step(ctx, w.Config, &s.User, e.Action, w.HTTP)
+		if err != nil {
+			return errors.New("step execution failed")
+		}
+	}
+	if e.Step > 0 {
+		e.More = s.User.Sequence != nil
+		e.ActionDuration += r.Elapsed
+	}
+	e.Requests = r.Requests
+	e.Wall = time.Now()
+	e.Outcome, e.Duration, e.Status, e.Counters, e.Rejected = r.Outcome, r.Elapsed, r.Status, r.Metrics, r.Rejected
+	if s.User.Active && s.User.Sequence == nil && !s.User.VisitStart.IsZero() {
+		if budget := w.Config.RoutineAt(e.Virtual, s.User.Persona, s.User.Seed).Budget; budget > 0 {
+			r.Delay = min(r.Delay, max(0, s.User.VisitStart.Add(budget).Sub(e.Virtual)))
+		}
+	}
+	s.Due = e.Wall.Add(max(sim.Delay(r.Delay, w.Config.Scale), r.RetryAfter))
+	s.Retry = e.Wall.Add(r.RetryAfter)
+	return nil
+}

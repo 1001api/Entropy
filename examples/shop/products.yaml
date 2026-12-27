@@ -1,0 +1,22 @@
+actions:
+  list:
+    method: GET
+    path: /products
+    category: discovery
+    weight: 20
+    requires:
+      session.products: {exists: false}
+    capture:
+      session.products: $.data[*].id
+  detail:
+    method: GET
+    path: /products/${session.products.random}
+    category: consumption
+    weight: 20
+    requires:
+      session.product: {exists: false}
+    capture:
+      session.product: $.data
+      session.cart: $.data.cart
+      memory.address: $.data.address
+      memory.balance: $.data.balance

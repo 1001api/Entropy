@@ -1,0 +1,197 @@
+package sim
+
+import (
+	"maps"
+	"sim/internal/config"
+	"slices"
+	"strings"
+	"time"
+)
+
+func eligible(a config.Action, u *User, name string, now time.Time, vars map[string]any) bool {
+	return excluded(a, u, name, now, vars) == ""
+}
+
+func excluded(a config.Action, u *User, name string, now time.Time, vars map[string]any) string {
+	if u.Blocked[name] {
+		return "Blocked"
+	}
+	if a.Weight <= 0 {
+		return "Zero weight"
+	}
+	if last, ok := u.History[name]; ok {
+		switch {
+		case a.Once == "lifetime":
+			return "Already used"
+		case a.Once == "day" && sameDay(last, now):
+			return "Already used today"
+		case now.Sub(last) < a.Cooldown:
+			return "Cooldown · " + (a.Cooldown - now.Sub(last)).Round(time.Second).String()
+		case a.Repeatable != nil && !*a.Repeatable && u.Last == name:
+			return "Cannot repeat"
+		}
+	}
+	if ok, err := config.Match(a.Requires, vars); !ok || err != nil {
+		return "Requirements unmet"
+	}
+	if a.MissingInput(vars) != "" {
+		return "Missing input"
+	}
+	return ""
+}
+
+var affinity = map[string]string{"discovery": "curiosity", "consumption": "engagement", "creation": "patience", "social": "sociability", "transaction": "impulsiveness", "management": "consistency", "destructive": "impulsiveness", "general": "engagement"}
+
+// Score returns the relative action weight for an awake visitor before onboarding.
+func Score(a config.Action, u *User, name string, now time.Time, vars map[string]any) float64 {
+	if !eligible(a, u, name, now, vars) {
+		return 0
+	}
+	personality := .5 + u.trait(affinity[a.Category])
+	if len(a.Affinity) > 0 {
+		personality = 1
+		for _, k := range slices.Sorted(maps.Keys(a.Affinity)) {
+			personality += a.Affinity[k] * (u.trait(k) - .5)
+		}
+	}
+	weight := a.Weight * max(0, personality) / (1 + u.Fatigue)
+	if a.Auth && !u.Registered {
+		weight *= .75
+	}
+	if u.Last == name && a.Repeatable == nil {
+		factor := .5
+		switch a.Category {
+		case "consumption":
+			factor = .9
+		case "destructive":
+			factor = .05
+		}
+		weight *= factor * (.5 + u.trait("consistency"))
+	} else if _, seen := u.History[name]; !seen {
+		weight *= 1 + u.trait("curiosity")
+	}
+	for _, m := range a.Modifiers {
+		if ok, e := config.Match(m.When, vars); ok && e == nil {
+			weight *= m.Multiply
+		}
+	}
+	if u.Goal == name {
+		weight *= 3
+	}
+	return weight
+}
+
+func (u *User) leaveWeight(routine config.Routine) float64 {
+	total := (.05 + u.Frustration + u.Fatigue) * (1.5 - u.trait("engagement"))
+	if routine.Attention != nil && *routine.Attention > 0 {
+		total /= *routine.Attention
+	}
+	return total
+}
+
+func Choose(c *config.Config, u *User, now time.Time) string {
+	now = now.In(c.Zone)
+	u.LastStep = now
+	u.Reason = "Between actions"
+	if !u.awake(now) {
+		u.Reason = "Bedtime"
+		return "leave"
+	}
+	routine := c.RoutineAt(now, u.Persona, u.Seed)
+	if !u.Active {
+		u.Reason = "Busy with routine"
+		if v := routine.Availability; v != nil && *v < 1 && u.rng().Float64() >= *v {
+			return "wait"
+		}
+		if routine.Attention != nil && *routine.Attention == 0 {
+			return "wait"
+		}
+		u.Reason = "Starting visit"
+		return "wake"
+	}
+	u.expire(time.Now())
+	if s := u.Sequence; s != nil {
+		a, ok := c.Actions[s.Name]
+		if !ok || a.Version != s.Version || u.Blocked[s.Name] {
+			u.Reason = "Sequence unavailable"
+			u.Block(s.Name)
+			return "leave"
+		}
+		u.Reason = "Continuing sequence"
+		return s.Name
+	}
+	// Check interruptions between logical actions, never between their requests.
+	if routine.Budget > 0 && !u.VisitStart.IsZero() && now.Sub(u.VisitStart) >= routine.Budget {
+		u.Reason = "Visit budget reached"
+		return "leave"
+	}
+	if routine.Availability != nil && *routine.Availability == 0 || routine.Attention != nil && *routine.Attention == 0 {
+		u.Reason = "Routine interrupted visit"
+		return "leave"
+	}
+	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
+	if name := u.Pending; name != "" {
+		if a, ok := c.Actions[name]; ok && a.Auth && Score(a, u, name, now, vars) > 0 {
+			return u.onboard(c, name)
+		}
+		u.Pending = ""
+	}
+	leave := u.leaveWeight(routine)
+	total := leave
+	names := slices.Sorted(maps.Keys(c.Actions))
+	weights := make([]float64, len(names))
+	for i, k := range names {
+		weights[i] = Score(c.Actions[k], u, k, now, vars)
+		total += weights[i]
+	}
+	draw := u.rng().Float64() * total
+	for i, k := range names {
+		draw -= weights[i]
+		if draw < 0 {
+			if c.Actions[k].Auth {
+				return u.onboard(c, k)
+			}
+			return k
+		}
+	}
+	u.Reason = "Chose to leave"
+	if total == leave {
+		u.Reason = "No eligible actions"
+		for _, k := range names {
+			if strings.HasPrefix(excluded(c.Actions[k], u, k, now, vars), "Cooldown") {
+				u.Reason = "Waiting for cooldown"
+				break
+			}
+		}
+	}
+	return "leave"
+}
+
+// Explain describes the weighted draw before authentication, without advancing the visitor.
+func (u User) Explain(c *config.Config, now time.Time) map[string]any {
+	now = now.In(c.Zone)
+	routine := c.RoutineAt(now, u.Persona, u.Seed)
+	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
+	weights := map[string]float64{}
+	unavailable := map[string]string{}
+	total := u.leaveWeight(routine)
+	weights["leave"] = total
+	for _, name := range slices.Sorted(maps.Keys(c.Actions)) {
+		a := c.Actions[name]
+		weight := Score(a, &u, name, now, vars)
+		if weight > 0 {
+			weights[name] = weight
+			total += weight
+			continue
+		}
+		reason := excluded(a, &u, name, now, vars)
+		if reason == "" {
+			reason = "Zero adjusted weight"
+		}
+		unavailable[name] = reason
+	}
+	for name, v := range weights {
+		weights[name] = v / total
+	}
+	return map[string]any{"routine": routine.Name, "engagement": u.trait("engagement"), "fatigue": u.Fatigue, "frustration": u.Frustration, "goal": u.Goal, "weights": weights, "unavailable": unavailable}
+}
