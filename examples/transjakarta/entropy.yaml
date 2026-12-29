@@ -2,8 +2,10 @@ base_url: http://127.0.0.1:18080
 database: {path: ./.entropy}
 population:
   size: 1000
+  locale: id-ID
   personas:
     - name: office_commuters
+      traits: {consistency: 0.85}
       arrival_spread: 90m
       return_interval: 2h
       return_action: transit.vehicles
@@ -12,10 +14,11 @@ population:
       variation: 35m
       routine:
         - {name: commute, return_interval: 12m, days: [mon, tue, wed, thu, fri], between: ["06:00", "09:30"], budget: 15m}
-        - {name: work, days: [mon, tue, wed, thu, fri], between: ["09:30", "17:00"], attention: 0.25}
+        - {name: work, days: [mon, tue, wed, thu, fri], between: ["09:30", "17:00"], availability: 0.4, attention: 0.25}
         - {name: commute, return_interval: 12m, days: [mon, tue, wed, thu, fri], between: ["17:00", "20:30"], budget: 15m}
         - {name: leisure, days: [sat, sun], between: ["10:00", "20:00"], budget: 30m}
     - name: students
+      traits: {sociability: 0.8}
       arrival_spread: 90m
       return_interval: 90m
       return_action: transit.stop_arrivals
@@ -27,6 +30,7 @@ population:
         - {name: study, days: [mon, tue, wed, thu, fri], between: ["09:00", "16:00"], attention: 0.3}
         - {name: leisure, days: [sat, sun], between: ["11:00", "22:00"], budget: 30m}
     - name: flexible_riders
+      traits: {curiosity: 0.85}
       arrival_spread: 90m
       return_interval: 1h
       return_action: transit.choose_route
@@ -37,7 +41,8 @@ population:
         - {name: errands, days: [mon, tue, wed, thu, fri], between: ["10:00", "16:00"]}
         - {name: leisure, days: [sat, sun], between: ["09:00", "21:00"], budget: 30m}
     - name: overnight_riders
-      arrival_spread: 90m
+      traits: {patience: 0.7}
+      arrival_spread: 15m
       return_interval: 45m
       return_action: transit.route_status
       share: 0.05
@@ -51,6 +56,18 @@ simulation:
     - {name: weekday_am_peak, days: [mon, tue, wed, thu, fri], between: ["06:30", "09:00"]}
     - {name: weekday_pm_peak, days: [mon, tue, wed, thu, fri], between: ["16:30", "20:00"]}
     - {name: weekend, days: [sat, sun], between: ["09:00", "22:00"]}
+auth:
+  register:
+    method: POST
+    path: /register
+    body: {email: $user.email, password: $user.password}
+  login:
+    method: POST
+    path: /login
+    body: {email: $user.email, password: $user.password}
+  refresh:
+    method: POST
+    path: /refresh
 features:
   transit:
     actions:
@@ -59,56 +76,262 @@ features:
         path: /routes
         category: discovery
         weight: 2
-        capture:
-          session.route_id: $.routes[*].id
-          session.stop: $.routes[*].sample_stop
+        requires: {session.routes: {exists: false}}
+        capture: {session.routes: "$.routes[*].id"}
       route_status:
         method: GET
         path: /service
         category: discovery
         weight: 2
+        cooldown: 2m
+        capture: {session.service: $.status, session.alerts: "$.alerts[*].route_id"}
         modifiers:
           - {when: {time.periods.weekday_am_peak: {eq: true}}, multiply: 2}
           - {when: {time.periods.weekday_pm_peak: {eq: true}}, multiply: 2}
+      inspect_delay:
+        method: GET
+        path: /routes/${session.alerts.random}
+        weight: 5
+        category: discovery
+        requires: {session.alerts.count: {gt: 0}}
+        remove: {session.alerts: $.id}
+        outcomes:
+          success:
+            status: 200
+            metrics: {alerts_opened: {increment: 1}}
       choose_route:
         method: GET
-        path: /routes/${session.route_id.random}
+        path: /routes/${session.routes.preferred}
         category: discovery
         weight: 8
-        requires: {session.route_id: {exists: true}}
+        cooldown: 2m
+        requires: {session.routes: {exists: true}, session.destination: {exists: false}}
+        capture:
+          session.route_id: $.id
+          session.origin: $.origin
+          session.destinations: $.destinations
+        append:
+          memory.recent: {value: $.id, unique: true, limit: 4}
+      recent:
+        method: GET
+        path: /routes/${memory.recent.random}
+        category: consumption
+        weight: 4
+        requires: {session.route_id: {exists: false}}
+        capture:
+          session.route_id: $.id
+          session.origin: $.origin
+          session.destinations: $.destinations
+      favorite:
+        method: GET
+        path: /routes/${memory.favorite}
+        category: consumption
+        weight: 12
+        requires: {session.route_id: {exists: false}}
+        affinity: {consistency: 1.2}
+        capture:
+          session.route_id: $.id
+          session.origin: $.origin
+          session.destinations: $.destinations
       vehicles:
         method: GET
-        path: /routes/${session.route_id.random}/vehicles
+        path: /routes/${session.route_id}/vehicles
         category: consumption
         weight: 10
-        repeatable: true
-        requires: {session.route_id: {exists: true}}
+        cooldown: 45s
+        think_time: {median: 6s, spread: 0.5}
+        on_error: wait
+        requires: {session.route_id: {exists: true}, session.origin: {exists: true}}
         modifiers:
-          - {when: {time.periods.weekday_am_peak: {eq: true}}, multiply: 2}
-          - {when: {time.periods.weekday_pm_peak: {eq: true}}, multiply: 2}
+          - {when: {time.activity: {eq: commute}}, multiply: 2}
           - {when: {time.periods.weekend: {eq: true}}, multiply: 0.7}
         outcomes:
           success:
             status: 200
             metrics: {vehicle_checks: {increment: 1}}
       stop_arrivals:
-        method: GET
-        path: /stops/${session.stop.random}/arrivals
-        category: discovery
-        weight: 5
-        repeatable: true
-        requires: {session.stop: {exists: true}}
+        category: consumption
+        weight: 8
+        cooldown: 30s
         modifiers:
           - {when: {time.activity: {eq: commute}}, multiply: 2}
+        parallel:
+          - method: GET
+            path: /stops/${session.origin}
+            capture: {session.interchange: $.interchange}
+          - method: GET
+            path: /stops/${session.origin}/arrivals
+            capture: {session.wait: $.wait_minutes}
+            outcomes:
+              success:
+                status: 200
+                metrics:
+                  arrival_checks: {increment: 1}
+                  wait_minutes: {add: $.wait_minutes}
+      compare_stops:
+        category: discovery
+        weight: 2
+        cooldown: 20m
+        requires: {session.wait: {gte: 8}}
+        steps:
+          - method: GET
+            path: /routes/${session.route_id}
+            capture: {session.candidates: $.stop_ids}
+            remove: {session.candidates: $.origin}
+          - method: GET
+            path: /stops/${session.candidates.random}/arrivals
+            repeat: 2
+            remove: {session.candidates: $.stop}
+            append:
+              session.alternatives: {value: $.stop, unique: true, limit: 2}
+  journeys:
+    actions:
+      plan:
+        category: discovery
+        weight: 9
+        requires: {session.destination: {exists: false}, session.purchased: {exists: false}}
+        modifiers:
+          - {when: {session.wait: {gte: 10}}, multiply: 2}
+          - {when: {time.activity: {eq: leisure}}, multiply: 1.6}
+        steps:
+          - method: GET
+            path: /plan?from=${session.origin}&to=${session.destinations.random}
+            capture:
+              session.destination: $.to
+              session.fare: $.fare_idr
+              session.duration: $.duration_minutes
+            outcomes:
+              success:
+                status: 200
+                metrics:
+                  planned_trips: {increment: 1}
+                  transfers: {add: $.transfers}
+          - method: GET
+            path: /stops/${session.destination}
+            capture: {session.connections: $.routes}
+      return_trip:
+        method: GET
+        path: /plan?from=${memory.last_to}&to=${memory.last_from}
+        category: management
+        weight: 5
+        affinity: {consistency: 1.4}
+        requires: {session.route_id: {exists: false}, session.purchased: {exists: false}}
+        modifiers:
+          - {when: {time.activity: {eq: commute}}, multiply: 3}
         outcomes:
           success:
             status: 200
-            metrics: {arrival_checks: {increment: 1}}
-      route_list:
+            capture:
+              session.route_id: $.boarding_route
+              session.origin: $.from
+              session.destination: $.to
+              session.fare: $.fare_idr
+              session.duration: $.duration_minutes
+            metrics:
+              planned_trips: {increment: 1}
+              return_plans: {increment: 1}
+              transfers: {add: $.transfers}
+      buy:
+        method: POST
+        path: /me/tickets
+        auth: true
+        idempotent: true
+        category: transaction
+        weight: 14
+        think_time: {from: $.ticket.duration_minutes, multiplier: 60, cap: 2h}
+        requires: {memory.balance: {exists: true}, session.declined: {exists: false}}
+        body: {from: $session.origin, to: $session.destination}
+        outcomes:
+          success:
+            status: 201
+            capture:
+              memory.balance: $.balance
+              memory.ticket: $.ticket.id
+              memory.last_from: $.ticket.from
+              memory.last_to: $.ticket.to
+              session.purchased: $.ticket.id
+            clear: [session.destination, session.fare]
+            metrics:
+              tickets: {increment: 1}
+              fares_idr: {add: $.ticket.fare_idr}
+          low_balance:
+            status: 422
+            when: {$.code: {eq: LOW_BALANCE}}
+            capture: {memory.balance: $.balance, session.declined: $.code}
+            metrics: {declined_taps: {increment: 1}}
+      history:
         method: GET
-        path: /routes
-        category: discovery
+        path: /me/tickets
+        auth: true
+        category: management
         weight: 3
-        repeatable: true
-        modifiers:
-          - {when: {time.periods.weekend: {eq: true}}, multiply: 2}
+        cooldown: 15m
+        requires: {memory.ticket: {exists: true}}
+        capture: {session.history: "$.tickets[*].id"}
+      rate:
+        method: POST
+        path: /me/feedback
+        auth: true
+        category: social
+        once: day
+        weight: 3
+        requires: {session.purchased: {exists: false}}
+        body: {id: $memory.ticket, rating: "$random.int(1, 5)"}
+        outcomes:
+          success:
+            status: 200
+            metrics:
+              reviews: {increment: 1}
+              stars: {add: $.rating}
+  account:
+    actions:
+      wallet:
+        method: GET
+        path: /me
+        auth: true
+        category: management
+        weight: 12
+        cooldown: 5m
+        requires: {session.destination: {exists: true}}
+        capture: {memory.balance: $.balance}
+      top_up:
+        method: POST
+        path: /me/topups
+        category: transaction
+        weight: 18
+        auth: true
+        idempotent: true
+        requires:
+          session.destination: {exists: true}
+          any:
+            - memory.balance: {lt: $session.fare}
+            - session.declined: {exists: true}
+        body: {amount: 20000}
+        outcomes:
+          success:
+            status: 201
+            capture: {memory.balance: $.balance}
+            clear: [session.declined]
+            metrics:
+              topups: {increment: 1}
+              loaded_idr: {add: $.amount}
+      save:
+        method: PUT
+        path: /me/favorite/${session.route_id}
+        category: creation
+        weight: 3
+        auth: true
+        idempotent: true
+        cooldown: 12h
+        requires: {memory.favorite: {exists: false}, session.origin: {exists: true}}
+        capture: {memory.favorite: $.route_id}
+      forget:
+        method: DELETE
+        path: /me/favorite
+        category: destructive
+        auth: true
+        idempotent: true
+        weight: 0.05
+        once: day
+        requires: {memory.favorite: {exists: true}}
+        clear: [memory.favorite]
