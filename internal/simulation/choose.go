@@ -82,6 +82,27 @@ func Score(a config.Action, u *User, name string, now time.Time, vars map[string
 	return weight
 }
 
+// At temperature one, exp(log(score) - log(peak)) is simply score / peak.
+// Scaling before summing keeps large positive scores from overflowing the draw.
+func (u *User) choices(c *config.Config, now time.Time, vars map[string]any, weights []float64) ([]string, float64) {
+	names := slices.Sorted(maps.Keys(c.Actions))
+	var peak, total float64
+	for i, name := range names {
+		w := Score(c.Actions[name], u, name, now, vars)
+		if w > 0 {
+			weights[i] = min(w, math.MaxFloat64)
+			peak = max(peak, weights[i])
+		}
+	}
+	if peak > 0 {
+		for i := range weights {
+			weights[i] /= peak
+			total += weights[i]
+		}
+	}
+	return names, total
+}
+
 func (u *User) continueChance(routine config.Routine) float64 {
 	odds := (.05 + u.Frustration + u.Fatigue) * (1.5 - u.trait("engagement"))
 	attention := 1.0
@@ -148,13 +169,8 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 		}
 		u.Pending = ""
 	}
-	var total float64
-	names := slices.Sorted(maps.Keys(c.Actions))
-	weights := make([]float64, len(names))
-	for i, k := range names {
-		weights[i] = Score(c.Actions[k], u, k, now, vars)
-		total += weights[i]
-	}
+	weights := make([]float64, len(c.Actions))
+	names, total := u.choices(c, now, vars, weights)
 	if total == 0 {
 		u.Reason = "No eligible actions"
 		for _, k := range names {
@@ -196,27 +212,23 @@ func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
 	weights := map[string]float64{}
 	unavailable := map[string]string{}
-	var total float64
-	for _, name := range slices.Sorted(maps.Keys(c.Actions)) {
-		a := c.Actions[name]
-		weight := Score(a, &u, name, now, vars)
-		if weight > 0 {
-			weights[name] = weight
-			total += weight
+	scores := make([]float64, len(c.Actions))
+	names, total := u.choices(c, now, vars, scores)
+	stay := 0.0
+	if total > 0 {
+		stay = u.continueChance(routine)
+	}
+	for i, name := range names {
+		if scores[i] > 0 {
+			weights[name] = scores[i] / total * stay
 			continue
 		}
+		a := c.Actions[name]
 		reason := excluded(a, &u, name, now, vars)
 		if reason == "" {
 			reason = "Zero adjusted weight"
 		}
 		unavailable[name] = reason
-	}
-	stay := 0.0
-	if total > 0 {
-		stay = u.continueChance(routine)
-	}
-	for name, v := range weights {
-		weights[name] = v / total * stay
 	}
 	weights["leave"] = 1 - stay
 	return map[string]any{"routine": routine.Name, "engagement": u.trait("engagement"), "fatigue": u.Fatigue, "frustration": u.Frustration, "goal": u.Goal, "weights": weights, "unavailable": unavailable}

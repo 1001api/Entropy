@@ -145,3 +145,42 @@ func BenchmarkVisitChoice(b *testing.B) {
 		Choose(c, &u, now)
 	}
 }
+
+// Compare two equally attractive actions after controlled experiences in one category.
+func TestCategoryVisits(t *testing.T) {
+	c := visitMenu(t, 1)
+	other := c.Actions["menu.a"]
+	other.Category = "general"
+	c.Actions["menu.b"] = other
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	status := 503
+	client := &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
+		return response(status, "{}"), nil
+	})}
+	var shares [3]float64
+	for _, seed := range []int64{94, 2026, 7103} {
+		for id := int64(1); id <= 100; id++ {
+			u, err := NewUser(c, id, seed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u.Active = true
+			u.LastStep = now
+			u.History["menu.a"], u.History["menu.b"] = now, now
+			for i, code := range []int{0, 503, 200} {
+				status = code
+				if code != 0 {
+					for range 5 {
+						r, err := Step(t.Context(), c, &u, "menu.a", client)
+						if err != nil || r.Status != code {
+							t.Fatal(r, err)
+						}
+					}
+				}
+				w := u.Explain(c, now)["weights"].(map[string]float64)
+				shares[i] += w["menu.a"] / (w["menu.a"] + w["menu.b"]) / 300
+			}
+		}
+	}
+	t.Logf("conditional shares at start, after five failures and after five successes: %.4f %.4f %.4f", shares[0], shares[1], shares[2])
+}

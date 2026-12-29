@@ -113,3 +113,51 @@ func TestDepartureIndependentOfMenu(t *testing.T) {
 		t.Fatal("empty menu")
 	}
 }
+
+func TestConditionalShares(t *testing.T) {
+	c := visitMenu(t, 4)
+	u, err := NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	u.Active = true
+	u.Blocked["menu.c"] = true
+	a := c.Actions["menu.a"]
+	a.Modifiers = []config.Modifier{{When: map[string]any{"user.id": map[string]any{"gte": 1}}, Multiply: 0}}
+	c.Actions["menu.d"] = a
+	traits := u.Vars["traits"].(map[string]any)
+	traits["engagement"], traits["curiosity"] = .5, 0.0
+	for _, scale := range []float64{1, 5e307} {
+		for name, w := range map[string]float64{"menu.a": 1, "menu.b": 3} {
+			a := c.Actions[name]
+			a.Weight = w * scale
+			c.Actions[name] = a
+		}
+		for goal, want := range map[string]float64{"": .25, "menu.a": .5, "menu.d": .25} {
+			u.Goal = goal
+			info := u.Explain(c, now)
+			w := info["weights"].(map[string]float64)
+			if len(w) != 3 || len(info["unavailable"].(map[string]string)) != 2 || !(math.Abs(w["menu.a"]/(1-w["leave"])-want) < 1e-12) {
+				t.Fatal(goal, info)
+			}
+		}
+	}
+	u.Goal = ""
+	var chosen, stayed int
+	for range 3000 {
+		switch name := Choose(c, &u, now); name {
+		case "menu.a":
+			chosen++
+			stayed++
+		case "menu.b":
+			stayed++
+		case "leave":
+		default:
+			t.Fatal(name)
+		}
+	}
+	if stayed == 0 || math.Abs(float64(chosen)/float64(stayed)-.25) > .03 {
+		t.Fatal(chosen, stayed)
+	}
+}
