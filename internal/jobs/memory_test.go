@@ -189,3 +189,20 @@ func reportShop(b *testing.B, stats []shopStats, elapsed time.Duration) {
 	b.ReportMetric(float64(total.returns), "return-visits")
 	b.ReportMetric(float64(total.steps)/elapsed.Seconds(), "steps/s")
 }
+
+func TestPermanentChurn(t *testing.T) {
+	c := &config.Config{Size: 1, Scale: 10, Zone: time.UTC, Personas: []config.Persona{{Name: "once", Share: 1, Churn: 1}}}
+	u, err := simulation.NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Active = true
+	s := store.Step{User: u, Event: metrics.Event{Action: "leave"}}
+	engine := Engine{Config: c}
+	if err = engine.execute(t.Context(), &s); err != nil {
+		t.Fatal(err)
+	}
+	if !s.User.Churned || s.User.Active || !s.Due.IsZero() || !s.Retry.IsZero() {
+		t.Fatal("churned visitor still scheduled")
+	}
+}

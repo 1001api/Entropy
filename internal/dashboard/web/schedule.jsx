@@ -163,7 +163,7 @@ function Timeline({ data, minutes, frozen }) {
       </div>
       <p className={muted}>
         {focus === null
-          ? 'Wall time · Recorded since opening this world. Each visitor contributes one upcoming decision. Requests may vary.'
+          ? 'Wall time · Recorded since opening this world. Each scheduled visitor contributes one upcoming decision. Requests may vary.'
           : bins[focus].label}
       </p>
     </div>

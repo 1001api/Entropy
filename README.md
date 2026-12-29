@@ -147,28 +147,6 @@ For each action $i \in A$, Entropy combines its YAML weight $w_i$, personality f
 s_i = \frac{w_i p_i m_i}{1 + f} e^{Q_{c(i)}}
 ```
 
-Use `/products/${session.ids.preferred}` or `$dataset.products.preferred.id`
-in requests when list order represents popularity. Rank starts at 1 and
-weight falls as (rank + 1)⁻¹·¹⁵. The visitor gives four times the weight
-to a stable subset of categories derived from their saved seed. Selection
-uses a row's `category`, then `id`, scalar value or position as available.
-Use `.random` for uniform draws. Each occurrence draws independently.
-
-Default return proposals use a Weibull distribution with shape 0.8 and scale
-`(5 - 4 × engagement) / (1 + habit)` hours. Each completed visit closes
-20% of the gap to full habit. Habit halves every seven simulated days.
-Proposals at the midpoint of waking hours are twice as likely to be accepted
-as those at the edges. Sleep defers returns into the first quarter of the
-next waking period plus up to ten minutes of jitter.
-Explicit `return_interval` values keep uniform 50–150% jitter before sleep
-and routine adjustments. A routine interval takes precedence.
-
-Set persona `churn: 0.02` for a 2% baseline chance of permanently leaving
-after a visit. The default is zero. Frustration increases the odds. Habit
-and positive satisfaction reduce them. Satisfaction moves 10% toward +1
-or −1 with each category reward. Churned visitors remain in People without
-a deadline across restarts until reconciliation or reset.
-
 New visitors draw each unspecified trait independently from Beta(2, 2), with mean 0.5 and variance 0.05. Persona values are exact overrides. Saved visitors retain their existing traits.
 
 By default, $p_i = 0.5 + t$, where $t$ is the trait associated with the action's category. For example, discovery uses curiosity. Custom affinity coefficients $c_{ik}$ replace that default with a sum over the configured traits $t_k$.
@@ -226,6 +204,32 @@ A successful `consumption` action that reports a positive `words` metric adds re
 **Is it a Markov chain?** Two visitors who just took the same action can have different probabilities for their next choice. A Markov model would need to include the relevant history, saved values, traits, fatigue, frustration and time in its state. Entropy recomputes the scores at each draw.
 
 See the implementation of [choice and scoring](internal/simulation/choose.go), [response handling](internal/simulation/http.go) and [event scheduling](internal/jobs/job.go).
+
+### 5. Select resources by interest and popularity
+
+Use `/products/${session.ids.preferred}` or `$dataset.products.preferred.id`
+in requests when list order represents popularity. Rank starts at 1 and
+weight falls as $(\mathrm{rank}+1)^{-1.15}$. The visitor gives four times the weight
+to a stable subset of categories derived from their saved seed. Selection
+uses a row's `category`, then `id`, scalar value or position as available.
+Use `.random` for uniform draws. Each occurrence draws independently.
+
+### 6. Schedule return visits
+
+Default return proposals use a Weibull distribution with shape 0.8 and scale
+`(5 - 4 × engagement) / (1 + habit)` hours. Each completed visit closes
+20% of the gap to full habit. Habit halves every seven simulated days.
+Proposals at the midpoint of waking hours are twice as likely to be accepted
+as those at the edges. Sleep defers returns into the first quarter of the
+next waking period plus up to ten minutes of jitter.
+Explicit `return_interval` values keep uniform 50–150% jitter before sleep
+and routine adjustments. A routine interval takes precedence.
+
+Set persona `churn: 0.02` for a 2% baseline chance of permanently leaving
+after a visit. The default is zero. Frustration increases the odds. Habit
+and positive satisfaction reduce them. Satisfaction moves 10% toward +1
+or −1 with each category reward. Churned visitors remain in People without
+a deadline across restarts until reconciliation or reset.
 
 ## Dashboard
 
