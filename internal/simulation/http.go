@@ -255,7 +255,6 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 		return Result{Outcome: name, Success: true, Delay: time.Second}, nil
 	}
 	if name == "leave" {
-		u.Leave()
 		return Result{Outcome: name, Success: true, Delay: u.nextVisit(c, false, u.LastStep)}, nil
 	}
 	step, _ := u.Position(c, name)
@@ -345,9 +344,8 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 	if !result.Success || result.Elapsed > time.Duration(expected*float64(time.Second)) {
 		result.Delay += time.Duration(u.Frustration * 10 * float64(time.Second))
 		if a.OnError == "leave" {
-			u.Leave()
 			u.Reason = "Left after a slow or failed action"
-			result.Delay += u.Arrival(c, u.LastStep)
+			result.Delay = u.nextVisit(c, false, u.LastStep)
 		}
 		if a.OnError == "wait" {
 			result.Delay += time.Minute

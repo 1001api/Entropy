@@ -40,5 +40,8 @@ func (w *Engine) execute(ctx context.Context, s *store.Step) error {
 	}
 	s.Due = e.Wall.Add(max(simulation.Delay(r.Delay, w.Config.Scale), r.RetryAfter))
 	s.Retry = e.Wall.Add(r.RetryAfter)
+	if s.User.Churned {
+		s.Due, s.Retry = time.Time{}, time.Time{}
+	}
 	return nil
 }

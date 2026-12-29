@@ -89,6 +89,9 @@ func memoryShop(t testing.TB, c *config.Config, duration time.Duration) ([]shopS
 					return
 				}
 				r.add(*e, start)
+				if s.User.Churned {
+					continue
+				}
 				if e.Action == "wake" {
 					job.live.id = job.generation
 				}

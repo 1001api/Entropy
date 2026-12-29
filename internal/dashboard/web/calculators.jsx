@@ -33,13 +33,13 @@ export function Fatigue() {
 export function Timing() {
   const [speed, setSpeed] = useState(10)
   const [engagement, setEngagement] = useState(0.5)
-  const hours = 5 - 4 * engagement
+  const hours = (5 - 4 * engagement) / 1.2
   return <figure className="calculator">
     <figcaption>When will the visitor return?</figcaption>
     <Slider label="Engagement" value={engagement} set={setEngagement} />
     <Slider label="Simulation speed" value={speed} set={setSpeed} min={1} max={120} step={1} unit="×" />
     <output>
-      <b>{number(hours)} simulated hours</b> before jitter. A return takes {number(30 * hours / speed)} to under {number(90 * hours / speed)} wall minutes after jitter.
+      <b>{number(hours)} simulated hours</b> of scale after one visit. The median delay is {number(60 * hours * Math.log(2) ** 1.25 / speed)} wall minutes.
     </output>
     <small>At this speed, a fixed 30-minute simulated delay takes {number(30 / speed)} wall minutes. This example omits scheduling lag and routine adjustments.</small>
   </figure>

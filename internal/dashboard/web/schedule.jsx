@@ -49,7 +49,7 @@ export function Inspector({ id }) {
         </p>
       )}
       <dl className="grid grid-cols-3 gap-2">
-        {['engagement', 'fatigue', 'frustration'].map((k) => (
+        {['engagement', 'fatigue', 'frustration', 'habit', 'satisfaction'].map((k) => (
           <div key={k}>
             <dt className={muted + ' capitalize'}>{k}</dt>
             <dd className="text-lg">{number(d[k])}</dd>
@@ -228,7 +228,7 @@ export function Schedule({ path, runState, refresh }) {
           <p className={muted + ' mt-1'}>
             {empty ? 'Choose Start to load the visitor schedule.' : (
               <>
-                {number(d.total)} scheduled · {frozen
+                {number(d.total)} visitors · {frozen
                   ? 'Snapshot ' + wib(d.now) + ' WIB'
                   : d.overdue + ' overdue'} ·{' '}
                 {d.last
@@ -333,7 +333,7 @@ export function Schedule({ path, runState, refresh }) {
               <small className="block text-slate-600">{a.check}</small>
             </span>
             <span className="text-right">
-              {frozen ? duration(Date.parse(a.due) - now) + ' remaining' : wib(a.due) + ' WIB'}
+              {!a.due ? '—' : frozen ? duration(Date.parse(a.due) - now) + ' remaining' : wib(a.due) + ' WIB'}
             </span>
           </button>
         ))}

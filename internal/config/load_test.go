@@ -176,7 +176,7 @@ func TestParallelRequests(t *testing.T) {
 }
 
 func TestVisitSettings(t *testing.T) {
-	for _, setting := range []string{"arrival_spread: -1s", "return_interval: 25h", "return_action: p.missing"} {
+	for _, setting := range []string{"churn: .nan", "churn: -0.1", "churn: 1.1", "arrival_spread: -1s", "return_interval: 25h", "return_action: p.missing"} {
 		text := strings.Replace(prefix, "size: 1", "size: 1, personas: [{name: rider, share: 1, "+setting+"}]", 1)
 		if _, err := loadText(t, text+inline); err == nil {
 			t.Errorf("accepted %s", setting)

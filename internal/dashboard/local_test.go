@@ -214,3 +214,46 @@ func TestSchedule(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
+func TestChurnedSchedule(t *testing.T) {
+	db, err := store.OpenLocal(t.TempDir(), "test", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	c := &config.Config{Size: 1, Scale: 1, Zone: time.UTC}
+	var u *store.LocalUser
+	prepare := func() {
+		_, err = db.Prepare(t.Context(), c, store.World{}, func(user *store.LocalUser, _ *store.Intent) { u = user })
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	prepare()
+	u.User.Churned = true
+	u.Due = time.Time{}
+	u.Generation++
+	if err = db.Save(store.LocalResult{User: u, Event: metrics.Event{UserID: 1, Generation: 1, Action: "leave", Wall: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+	u = nil
+	prepare()
+	if u != nil {
+		t.Fatal("rescheduled churned visitor")
+	}
+	h := LocalHandler(db, "")
+	for path, want := range map[string]string{"users/1": `"state":"Churned"`, "health": `"churned":1`, "schedule?minutes=60": `"status":"Exhausted"`} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/"+path, nil))
+		if !strings.Contains(w.Body.String(), want) || strings.Contains(w.Body.String(), `"due":`) {
+			t.Fatal(path, w.Body.String())
+		}
+	}
+	if err = db.Reconcile(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	prepare()
+	if u == nil || u.User.Churned {
+		t.Fatal("still churned after reconciliation")
+	}
+}

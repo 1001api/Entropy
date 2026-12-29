@@ -67,15 +67,17 @@ func (d *dashboard) schedule(w http.ResponseWriter, r *http.Request) {
 	overdue := 0
 	matches := visitors[:0]
 	for _, a := range visitors {
-		if next.ID == 0 || a.Due.Before(next.Due) {
-			next = a
-		}
-		wait := a.Due.Sub(now)
-		if world.Scale > 0 && wait <= 0 {
-			overdue++
-		}
-		if wait >= 0 && wait < width*15 {
-			future[wait/width]++
+		if !a.Churned {
+			if next.ID == 0 || a.Due.Before(next.Due) {
+				next = a
+			}
+			wait := a.Due.Sub(now)
+			if world.Scale > 0 && wait <= 0 {
+				overdue++
+			}
+			if wait >= 0 && wait < width*15 {
+				future[wait/width]++
+			}
 		}
 		personas[a.Persona]++
 		if q.Has("persona") && q.Get("persona") != a.Persona {
@@ -88,6 +90,12 @@ func (d *dashboard) schedule(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.SortFunc(matches, func(a, b store.Appointment) int {
+		if a.Churned != b.Churned {
+			if a.Churned {
+				return 1
+			}
+			return -1
+		}
 		if a.Due.Equal(b.Due) {
 			return int(a.ID - b.ID)
 		}
@@ -95,7 +103,11 @@ func (d *dashboard) schedule(w http.ResponseWriter, r *http.Request) {
 	})
 	rows := []row{}
 	for _, a := range matches[min(offset, len(matches)):min(offset+10, len(matches))] {
-		rows = append(rows, row{"id": a.ID, "persona": a.Persona, "state": a.State(local), "due": a.Due, "reason": a.Reason, "check": a.Check()})
+		item := row{"id": a.ID, "persona": a.Persona, "state": a.State(local), "due": a.Due, "reason": a.Reason, "check": a.Check()}
+		if a.Churned {
+			delete(item, "due")
+		}
+		rows = append(rows, item)
 	}
 	status := "Frozen"
 	if world.Wall.IsZero() {

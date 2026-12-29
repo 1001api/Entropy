@@ -370,7 +370,7 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 		// Retry-After is a wall deadline and cannot be reached by jumping the simulation clock.
 		var next time.Time
 		for _, a := range l.schedule {
-			if !a.Retry && (next.IsZero() || a.Due.Before(next)) {
+			if !a.Churned && !a.Retry && (next.IsZero() || a.Due.Before(next)) {
 				next = a.Due
 			}
 		}
@@ -497,6 +497,15 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 			}
 		}
 		u.Enabled = enabled
+		if u.User.Churned {
+			if enabled {
+				appointments[id-1] = u.Appointment()
+			}
+			if err := put(b, userKey("u", id), &u); err != nil {
+				return World{}, err
+			}
+			continue
+		}
 		if !resumeAt.IsZero() {
 			u.Due = u.Due.Add(pauseShift - advance)
 		}

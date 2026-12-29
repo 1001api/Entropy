@@ -127,6 +127,7 @@ func (u *User) continueChance(routine config.Routine) float64 {
 func (u *User) recoverAt(now time.Time) {
 	if !u.LastStep.IsZero() && now.After(u.LastStep) {
 		minutes := now.Sub(u.LastStep).Minutes()
+		u.Habit *= float32(math.Exp2(-minutes / (7 * 24 * 60)))
 		u.Fatigue *= math.Exp2(-minutes / 15)
 		u.Frustration *= math.Exp2(-minutes / 5)
 	}
@@ -242,5 +243,5 @@ func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 		unavailable[name] = reason
 	}
 	weights["leave"] = 1 - stay
-	return map[string]any{"routine": routine.Name, "engagement": u.trait("engagement"), "fatigue": u.Fatigue, "frustration": u.Frustration, "goal": u.Goal, "rewards": maps.Clone(u.Rewards), "weights": weights, "unavailable": unavailable}
+	return map[string]any{"routine": routine.Name, "engagement": u.trait("engagement"), "fatigue": u.Fatigue, "frustration": u.Frustration, "goal": u.Goal, "habit": u.Habit, "satisfaction": u.Satisfaction, "rewards": maps.Clone(u.Rewards), "weights": weights, "unavailable": unavailable}
 }

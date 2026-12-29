@@ -103,6 +103,9 @@ func StartLocal(ctx context.Context, db *store.Local, c *config.Config, initial 
 			}
 			for _, r := range batch {
 				u := r.User
+				if u.User.Churned {
+					continue
+				}
 				select {
 				case completed <- event{userID: u.User.ID, generation: u.Generation, due: u.Due}:
 				case <-dispatch.Done():

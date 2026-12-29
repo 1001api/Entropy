@@ -118,6 +118,15 @@ export function Personas({ personas, change }) {
                   }}
                 />
               ))}
+              <TextField label="Churn" type="number" step="any" value={persona.churn}
+                help="Baseline probability of permanently leaving after a visit, 0–1. Defaults to 0."
+                onChange={(value) => {
+                  const next = { ...persona };
+                  if (value === "") delete next.churn;
+                  else next.churn = value;
+                  setPersonas(personas.with(i, next));
+                }}
+              />
               {persona.routine?.map((r, index) => (
                 <TextField key={index} label={r.name + " return interval"}
                   help={r.between.join(" – ") + " · Leave blank to use the persona interval."}

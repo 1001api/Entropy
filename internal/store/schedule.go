@@ -9,18 +9,18 @@ import (
 
 // Appointment holds only immutable fields needed to read the committed schedule.
 type Appointment struct {
-	ID                                  int64
-	Due                                 time.Time
-	Persona, Reason                     string
-	Wake, Bed                           int
-	Active, Sequence, Retry, Processing bool
+	ID                                           int64
+	Due                                          time.Time
+	Persona, Reason                              string
+	Wake, Bed                                    int
+	Active, Sequence, Retry, Processing, Churned bool
 }
 
 func (u *LocalUser) Appointment() Appointment {
 	v := u.User
 	return Appointment{
 		ID: v.ID, Due: u.Due, Persona: v.Persona, Reason: v.Reason, Wake: v.WakeHour, Bed: v.BedHour,
-		Active: v.Active, Sequence: v.Sequence != nil, Retry: !u.Retry.IsZero() && u.Retry.Equal(u.Due),
+		Churned: v.Churned, Active: v.Active, Sequence: v.Sequence != nil, Retry: !u.Retry.IsZero() && u.Retry.Equal(u.Due),
 	}
 }
 
@@ -32,6 +32,8 @@ func (l *Local) Processing(id int64) {
 
 func (a Appointment) Check() string {
 	switch {
+	case a.Churned:
+		return "No further visits"
 	case a.Processing:
 		return "Decision in progress"
 	case !a.Active:
@@ -44,6 +46,9 @@ func (a Appointment) Check() string {
 }
 
 func (a Appointment) State(now time.Time) string {
+	if a.Churned {
+		return "Churned"
+	}
 	if a.Processing {
 		return "Browsing"
 	}

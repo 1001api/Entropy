@@ -34,12 +34,18 @@ func visitor(u store.LocalUser) row {
 	switch {
 	case !u.Enabled:
 		state = "Disabled"
+	case u.User.Churned:
+		state = "Churned"
 	case len(blocked) > 0:
 		state = "Restricted"
 	case u.User.Active:
 		state = "Active"
 	}
-	return row{"persona": u.User.Persona, "state": state, "blocked": blocked, "session_id": u.Session, "last": u.User.Last, "pending": u.User.Pending, "user_id": u.User.ID, "active": u.Enabled, "generation": u.Generation, "due": u.Due.In(wib)}
+	out := row{"persona": u.User.Persona, "state": state, "blocked": blocked, "session_id": u.Session, "last": u.User.Last, "pending": u.User.Pending, "user_id": u.User.ID, "active": u.Enabled, "generation": u.Generation, "due": u.Due.In(wib)}
+	if u.User.Churned {
+		delete(out, "due")
+	}
+	return out
 }
 
 func (d *dashboard) localUser(id int64) (json.RawMessage, error) {
@@ -49,7 +55,7 @@ func (d *dashboard) localUser(id int64) (json.RawMessage, error) {
 	}
 	out := visitor(u)
 	world, c, _ := d.local.DashboardState()
-	if c != nil && !world.Wall.IsZero() && u.Enabled {
+	if c != nil && !world.Wall.IsZero() && u.Enabled && !u.User.Churned {
 		now := world.At(time.Now()).In(c.Zone)
 		out["decision"] = u.User.Explain(c, now)
 		out["reason"] = u.User.Reason
@@ -196,7 +202,7 @@ func (d *dashboard) localPage(ctx context.Context, path string, id int64, grain 
 	case "users", "blocked", "health":
 		now := time.Now()
 		running := d.local.Runtime.Workers.Load() > 0
-		var overdue, blocked, active, inactive, restricted int
+		var overdue, blocked, active, inactive, restricted, churned int
 		var oldest, lag any
 		var delay time.Duration
 		err = scan(ctx, d.local, "u", func(u store.LocalUser) bool {
@@ -218,6 +224,8 @@ func (d *dashboard) localPage(ctx context.Context, path string, id int64, grain 
 				}
 				if u.Enabled {
 					switch {
+					case u.User.Churned:
+						churned++
 					case blocked > before:
 						restricted++
 					case u.User.Active:
@@ -226,7 +234,7 @@ func (d *dashboard) localPage(ctx context.Context, path string, id int64, grain 
 						inactive++
 					}
 				}
-				if running && u.Enabled && !u.Due.After(now) {
+				if running && u.Enabled && !u.User.Churned && !u.Due.After(now) {
 					overdue++
 					delay = max(delay, now.Sub(u.Due))
 					oldest = delay.String()
@@ -244,7 +252,7 @@ func (d *dashboard) localPage(ctx context.Context, path string, id int64, grain 
 				lag = peak.Seconds() * 1000
 				return true
 			})
-			add(row{"active": active, "inactive": inactive, "restricted": restricted, "blocked": blocked, "overdue": overdue, "oldest_delay": oldest, "max_lag_ms": lag})
+			add(row{"active": active, "inactive": inactive, "churned": churned, "restricted": restricted, "blocked": blocked, "overdue": overdue, "oldest_delay": oldest, "max_lag_ms": lag})
 		}
 	case "sessions":
 		err = scan(ctx, d.local, "s", func(s store.LocalSession) bool {

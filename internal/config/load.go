@@ -41,6 +41,7 @@ type Persona struct {
 	Awake          []int
 	Routine        []Routine
 	Variation      time.Duration
+	Churn          float64
 	ArrivalSpread  time.Duration `yaml:"arrival_spread"`
 	ReturnInterval time.Duration `yaml:"return_interval"`
 	ReturnAction   string        `yaml:"return_action"`
@@ -184,6 +185,9 @@ func loadBytes(path string, b []byte) (*Config, error) {
 	c.Database.Path = relative(path, c.Database.Path)
 	share := 0.
 	for i, per := range p.Personas {
+		if !(per.Churn >= 0 && per.Churn <= 1) {
+			return nil, fmt.Errorf("%s: persona %s: churn must be between 0 and 1", path, per.Name)
+		}
 		if per.ArrivalSpread < 0 || per.ArrivalSpread > 24*time.Hour || per.ReturnInterval < 0 || per.ReturnInterval > 24*time.Hour {
 			return nil, fmt.Errorf("%s: persona %s: arrival_spread and return_interval must be between 0 and 24h", path, per.Name)
 		}

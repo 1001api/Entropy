@@ -147,6 +147,18 @@ For each action $i \in A$, Entropy combines its YAML weight $w_i$, personality f
 s_i = \frac{w_i p_i m_i}{1 + f} e^{Q_{c(i)}}
 ```
 
+Default return delays use a Weibull distribution with shape 0.8 and scale
+`(5 - 4 × engagement) / (1 + habit)` hours. Each completed visit closes
+20% of the gap to full habit. Habit halves every seven simulated days.
+Explicit `return_interval` values keep uniform 50–150% jitter before sleep
+and routine adjustments. A routine interval takes precedence.
+
+Set persona `churn: 0.02` for a 2% baseline chance of permanently leaving
+after a visit. The default is zero. Frustration increases the odds. Habit
+and positive satisfaction reduce them. Satisfaction moves 10% toward +1
+or −1 with each category reward. Churned visitors remain in People without
+a deadline across restarts until reconciliation or reset.
+
 New visitors draw each unspecified trait independently from Beta(2, 2), with mean 0.5 and variance 0.05. Persona values are exact overrides. Saved visitors retain their existing traits.
 
 By default, $p_i = 0.5 + t$, where $t$ is the trait associated with the action's category. For example, discovery uses curiosity. Custom affinity coefficients $c_{ik}$ replace that default with a sum over the configured traits $t_k$.

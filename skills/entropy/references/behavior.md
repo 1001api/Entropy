@@ -45,6 +45,19 @@ arrivals with `arrival_spread` and tune revisits with `return_interval` (both
 0–24h). A `return_action` such as `catalog.browse` must exist and should be
 reachable with a fresh session.
 
+Default return delays use a Weibull distribution with shape 0.8 and scale
+`(5 - 4 × engagement) / (1 + habit)` hours. Each completed visit closes
+20% of the gap to full habit. Habit halves every seven simulated days.
+Explicit `return_interval` values keep uniform 50–150% jitter before sleep
+and routine adjustments. A routine interval takes precedence.
+
+Set persona `churn: 0.02` for a 2% baseline chance of permanently leaving
+after a visit. The default is zero. Frustration increases the odds. Habit
+and positive satisfaction reduce them. Satisfaction moves 10% toward +1
+or −1 with each category reward. Churned visitors remain in People without
+a deadline across restarts until reconciliation or reset.
+
+
 For a commute, add a persona `routine` entry with `name: commute`,
 `days: [mon, tue, wed, thu, fri]`, `between: ["07:00", "09:00"]` and
 `budget: 10m`. Match `time.activity` against `commute`. For a shared peak,

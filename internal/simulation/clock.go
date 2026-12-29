@@ -2,6 +2,7 @@ package simulation
 
 import (
 	"entropy/internal/config"
+	"math"
 	"time"
 )
 
@@ -84,10 +85,27 @@ func (u *User) nextVisit(c *config.Config, first bool, now time.Time) time.Durat
 		if v := c.RoutineAt(now, u.Persona, u.Seed).ReturnInterval; v > 0 {
 			interval = v
 		}
-		if interval == 0 {
-			interval = time.Duration((5 - 4*u.trait("engagement")) * float64(time.Hour))
+		r := u.rng()
+		if u.Active {
+			u.Leave()
+			if p.Churn > 0 {
+				oddsFactor := math.Exp(2*min(u.Frustration, 3) - float64(u.Satisfaction) - 2*float64(u.Habit))
+				risk := p.Churn * oddsFactor
+				if r.Float64() < risk/(1-p.Churn+risk) {
+					u.Churned = true
+					u.Reason = "Churned"
+					return 0
+				}
+			}
+			u.Habit += .2 * (1 - u.Habit)
 		}
-		delay = time.Duration((.5 + u.rng().Float64()) * float64(interval))
+		if interval == 0 {
+			// Weibull shape 0.8, with a shorter scale for habitual visitors.
+			scale := (5 - 4*u.trait("engagement")) / (1 + float64(u.Habit))
+			delay = max(time.Second, time.Duration(scale*math.Pow(r.ExpFloat64(), 1.25)*float64(time.Hour)))
+		} else {
+			delay = time.Duration((.5 + r.Float64()) * float64(interval))
+		}
 	}
 	target := now.Add(delay)
 	if first && !u.awake(now) {

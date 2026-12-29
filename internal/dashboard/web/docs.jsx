@@ -83,8 +83,8 @@ const topics = {
       <h2>First arrival</h2>
       <p>By default Entropy spreads first visits uniformly over one simulated hour for multiple visitors or a persona with a routine. A lone visitor without a routine gets up to ten simulated minutes. Sleeping visitors wait for waking hours.</p>
       <h2>Return visits</h2>
-      <blockquote>Default interval = (5 − 4 × engagement) hours</blockquote>
-      <p>A routine interval overrides a persona interval, which overrides the default. Multiply the interval by 0.5 + U, where U is uniform in [0, 1). Engagement 0.5 gives a three-hour default and a delay from 1.5 to just under 4.5 simulated hours before wake and return windows apply.</p>
+      <blockquote>Default scale = (5 − 4 × engagement) ÷ (1 + habit) hours</blockquote>
+      <p>A routine interval overrides a persona interval, which overrides the default. Explicit intervals get uniform jitter between 50% and 150%. The default uses a Weibull draw with shape 0.8 before wake and return windows apply.</p>
       <Timing />
       <p>Check the next deadline on <a href="#overview">Overview</a>. A due time is the earliest dispatch time. Compare lag with request duration in <a href="#events">Events</a>.</p>
     </>,
@@ -93,6 +93,7 @@ const topics = {
       <blockquote>Visitor ID ≤ cumulative share × population size</blockquote>
       <p>For 10 visitors and shares of 25% and 75%, the first cutoff is 2.5. IDs 1 and 2 get the first persona. IDs 3 through 10 get the second. Small populations can miss a low-share persona entirely.</p>
       <Population />
+      <p>Default return delays follow a Weibull distribution. Habit shortens the wait and halves every seven simulated days. Explicit intervals retain their 50–150% range before sleep and routine adjustments. With persona churn enabled, a visitor can permanently leave. Churned visitors have no deadline, even after restarting.</p>
       <h2>What the seed controls</h2>
       <p>Entropy combines the seed and visitor ID with bitwise XOR. Default wake hours are drawn from 6 through 9 and bed hours from 21 through 23. Default traits are independent Beta(2, 2) draws between 0 and 1. Values near 0.5 are more common than extremes. Persona settings override hours and set exact trait values.</p>
       <p>Existing visitors retain their traits. Compare new visitors in <a href="#users">People</a>. The seed alone cannot reproduce response times, backend state or generated passwords.</p>

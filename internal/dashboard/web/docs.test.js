@@ -30,7 +30,7 @@ test('the six worked examples agree with the documented inputs', () => {
   const example = slug => render('docs/' + slug).match(/<figure[\s\S]*?<\/figure>/)[0].replace(/<[^>]*>/g, '')
   assert.match(example('action-probabilities'), /71\.4%.*23\.8%.*4\.8%/)
   assert.match(example('feedback-across-a-visit'), /21\.5%.*fatigue 0\.024.*frustration 0\.2.*leave odds 0\.274/)
-  assert.match(example('time-and-scheduling'), /3 simulated hours.*9 to under 27/)
+  assert.match(example('time-and-scheduling'), /2\.5 simulated hours.*median delay is 9/)
   assert.match(example('population-and-randomness'), /2 of 10/)
   assert.match(example('counting-and-conversion'), /60%.*66\.7%.*40%/)
   assert.match(example('rates-percentiles-and-anomalies'), /P95220 ms.*Latency spike.*Threshold 190 ms/)

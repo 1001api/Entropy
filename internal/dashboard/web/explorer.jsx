@@ -401,7 +401,7 @@ function Profile({ id, open }) {
           Generation: u.generation,
           'Last action': u.last || '—',
           'Pending action': u.pending || '—',
-          'Scheduled (WIB)': u.active ? wib(u.due) : 'Disabled',
+          'Scheduled (WIB)': u.active && u.due ? wib(u.due) : u.state,
           'Blocked actions': u.blocked.join(', ') || 'None',
         }}
       />
@@ -606,7 +606,7 @@ function People({ rows, open }) {
               <td>{number(u.stats.Sessions)}</td>
               <td>{number(u.stats.Events)}</td>
               <td className={u.stats.Errors ? fail : ''}>{number(u.stats.Errors)}</td>
-              <td>{u.active ? wib(u.due) : '—'}</td>
+              <td>{u.active && u.due ? wib(u.due) : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -862,7 +862,7 @@ export function Explorer({ page, path, heading, stream, health, filters }) {
                   label="All states"
                   options={
                     people
-                      ? ['Active', 'Idle', 'Restricted', 'Disabled']
+                      ? ['Active', 'Idle', 'Restricted', 'Churned', 'Disabled']
                       : ['Active', 'Completed', 'Interrupted', 'Failed', 'Short', 'Long']
                   }
                   value={query.state}

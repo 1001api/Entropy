@@ -24,6 +24,8 @@ type Progress struct {
 	Pending, Last        string
 	Goal, Reason         string `json:",omitempty"`
 	Fatigue, Frustration float64
+	Habit, Satisfaction  float32            `json:",omitempty"`
+	Churned              bool               `json:",omitempty"`
 	Rewards              map[string]float64 `json:",omitempty"`
 	LastStep             time.Time
 	History              map[string]time.Time
@@ -118,6 +120,7 @@ func (u *User) learn(category string, success bool) {
 	if success {
 		target = 1
 	}
+	u.Satisfaction += .1 * (float32(target) - u.Satisfaction)
 	q := u.Rewards[category]
 	u.Rewards[category] = q + .3*(target-q)
 }
@@ -134,6 +137,7 @@ func (u *User) Reconcile() {
 	u.Leave()
 	u.Goal, u.Reason = "", ""
 	u.Rewards = nil
+	u.Habit, u.Satisfaction, u.Churned = 0, 0, false
 	u.Vars["memory"] = map[string]any{}
 	u.Registered = u.Imported
 	u.Token, u.Refresh, u.Cookies, u.Expires = "", "", nil, time.Time{}
