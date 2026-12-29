@@ -10,6 +10,7 @@ func TestRetention(t *testing.T) {
 	start := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	for _, churn := range []float64{0, .02} {
 		c := &config.Config{Zone: time.UTC, Size: 100, Personas: []config.Persona{{Name: "regular", Share: 1, Awake: []int{6, 22}, Churn: churn}}}
+		neutralLoss := 0
 		for _, frustration := range []float64{0, 1} {
 			var active [7]int
 			var hourly [24]int
@@ -52,7 +53,10 @@ func TestRetention(t *testing.T) {
 				}
 			}
 			t.Logf("churn=%g frustration=%g daily=%v lost=%d returns=%v", churn, frustration, active, lost, hourly)
-			if active[0] != 300 || churn == 0 && lost != 0 || churn > 0 && (lost == 0 || active[6] >= active[0] || frustration > 0 && lost < 250) {
+			if frustration == 0 {
+				neutralLoss = lost
+			}
+			if active[0] != 300 || churn == 0 && lost != 0 || churn > 0 && (lost == 0 || active[6] >= active[0] || frustration > 0 && lost <= 2*neutralLoss) {
 				t.Fatal(active, lost)
 			}
 		}

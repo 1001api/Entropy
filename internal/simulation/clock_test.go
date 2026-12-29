@@ -234,3 +234,27 @@ func TestRecoveryAfterReload(t *testing.T) {
 		t.Fatal(saved.Fatigue, saved.Frustration)
 	}
 }
+
+func TestOvernightReturns(t *testing.T) {
+	zone, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &config.Config{Zone: zone}
+	now := time.Date(2026, 3, 1, 4, 50, 0, 0, zone)
+	var spread bool
+	for id := int64(1); id <= 100; id++ {
+		u, _ := NewUser(c, id, 94)
+		u.WakeHour, u.BedHour = 17, 5
+		due := now.Add(u.nextVisit(c, false, now.UTC()))
+		if !due.After(now) || !u.awake(due) {
+			t.Fatal(due)
+		}
+		if due.Hour() >= 18 {
+			spread = true
+		}
+	}
+	if !spread {
+		t.Fatal("all deferred returns clustered at wake")
+	}
+}

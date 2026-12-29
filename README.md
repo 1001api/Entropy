@@ -147,9 +147,12 @@ For each action $i \in A$, Entropy combines its YAML weight $w_i$, personality f
 s_i = \frac{w_i p_i m_i}{1 + f} e^{Q_{c(i)}}
 ```
 
-Default return delays use a Weibull distribution with shape 0.8 and scale
+Default return proposals use a Weibull distribution with shape 0.8 and scale
 `(5 - 4 × engagement) / (1 + habit)` hours. Each completed visit closes
 20% of the gap to full habit. Habit halves every seven simulated days.
+Proposals at the midpoint of waking hours are twice as likely to be accepted
+as those at the edges. Sleep defers returns into the first quarter of the
+next waking period plus up to ten minutes of jitter.
 Explicit `return_interval` values keep uniform 50–150% jitter before sleep
 and routine adjustments. A routine interval takes precedence.
 

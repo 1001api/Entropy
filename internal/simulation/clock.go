@@ -102,7 +102,21 @@ func (u *User) nextVisit(c *config.Config, first bool, now time.Time) time.Durat
 		if interval == 0 {
 			// Weibull shape 0.8, with a shorter scale for habitual visitors.
 			scale := (5 - 4*u.trait("engagement")) / (1 + float64(u.Habit))
-			delay = max(time.Second, time.Duration(scale*math.Pow(r.ExpFloat64(), 1.25)*float64(time.Hour)))
+			awakeHours := float64((u.BedHour - u.WakeHour + 24) % 24)
+			for {
+				delay = max(time.Second, time.Duration(scale*math.Pow(r.ExpFloat64(), 1.25)*float64(time.Hour)))
+				at := now.Add(delay)
+				if !u.awake(at) {
+					// Spread deferred arrivals over the first quarter of the waking day.
+					delay += u.Arrival(c, at) + time.Duration(r.Float64()*awakeHours/4*float64(time.Hour))
+					break
+				}
+				hours := float64((at.Hour()-u.WakeHour+24)%24) + float64(at.Minute())/60
+				// A 50% floor keeps rejection sampling cheap even near bedtime.
+				if r.Float64() < .75-.25*math.Cos(2*math.Pi*hours/awakeHours) {
+					break
+				}
+			}
 		} else {
 			delay = time.Duration((.5 + r.Float64()) * float64(interval))
 		}

@@ -84,7 +84,7 @@ const topics = {
       <p>By default Entropy spreads first visits uniformly over one simulated hour for multiple visitors or a persona with a routine. A lone visitor without a routine gets up to ten simulated minutes. Sleeping visitors wait for waking hours.</p>
       <h2>Return visits</h2>
       <blockquote>Default scale = (5 − 4 × engagement) ÷ (1 + habit) hours</blockquote>
-      <p>A routine interval overrides a persona interval, which overrides the default. Explicit intervals get uniform jitter between 50% and 150%. The default uses a Weibull draw with shape 0.8 before wake and return windows apply.</p>
+      <p>A routine interval overrides a persona interval, which overrides the default. Explicit intervals get uniform jitter between 50% and 150%. Default proposals use Weibull shape 0.8. They are twice as likely to be accepted midway through waking hours as at the edges. Returns delayed by sleep spread over the first quarter of waking hours plus up to ten minutes.</p>
       <Timing />
       <p>Check the next deadline on <a href="#overview">Overview</a>. A due time is the earliest dispatch time. Compare lag with request duration in <a href="#events">Events</a>.</p>
     </>,

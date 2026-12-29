@@ -39,9 +39,9 @@ export function Timing() {
     <Slider label="Engagement" value={engagement} set={setEngagement} />
     <Slider label="Simulation speed" value={speed} set={setSpeed} min={1} max={120} step={1} unit="×" />
     <output>
-      <b>{number(hours)} simulated hours</b> of scale after one visit. The median delay is {number(60 * hours * Math.log(2) ** 1.25 / speed)} wall minutes.
+      <b>{number(hours)} simulated hours</b> of scale after one visit. The median proposed delay is {number(60 * hours * Math.log(2) ** 1.25 / speed)} wall minutes.
     </output>
-    <small>At this speed, a fixed 30-minute simulated delay takes {number(30 / speed)} wall minutes. This example omits scheduling lag and routine adjustments.</small>
+    <small>At this speed, a fixed 30-minute simulated delay takes {number(30 / speed)} wall minutes. This example omits activity weighting, sleep, routine adjustments and scheduling lag.</small>
   </figure>
 }
 
