@@ -2,6 +2,7 @@ package simulation
 
 import (
 	"entropy/internal/config"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -53,5 +54,43 @@ func TestGenerators(t *testing.T) {
 	}
 	if _, e := config.Resolve("$dataset.empty.random", vars); e == nil {
 		t.Fatal("empty selection")
+	}
+}
+
+func BenchmarkNewUser(b *testing.B) {
+	c := &config.Config{}
+	var id int64
+	for b.Loop() {
+		id++
+		if _, err := NewUser(c, id, 94); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestDefaultTraits(t *testing.T) {
+	const n = 4096
+	sums, squares := map[string]float64{}, map[string]float64{}
+	for id := int64(1); id <= n; id++ {
+		u, err := NewUser(&config.Config{}, id, 94)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k := range u.Vars["traits"].(map[string]any) {
+			x := u.trait(k)
+			if !(x >= 0 && x <= 1) {
+				t.Fatal(k, x)
+			}
+			sums[k] += x
+			squares[k] += x * x
+		}
+	}
+	for k, sum := range sums {
+		mean := sum / n
+		variance := squares[k]/n - mean*mean
+		t.Logf("%s mean %.4f variance %.4f", k, mean, variance)
+		if math.Abs(mean-.5) > .02 || math.Abs(variance-.05) > .005 {
+			t.Error(k, mean, variance)
+		}
 	}
 }

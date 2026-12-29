@@ -147,6 +147,8 @@ For each action $i \in A$, Entropy combines its YAML weight $w_i$, personality f
 s_i = \frac{w_i p_i m_i}{1 + f}
 ```
 
+New visitors draw each unspecified trait independently from Beta(2, 2), with mean 0.5 and variance 0.05. Persona values are exact overrides. Saved visitors retain their existing traits.
+
 By default, $p_i = 0.5 + t$, where $t$ is the trait associated with the action's category. For example, discovery uses curiosity. Custom affinity coefficients $c_{ik}$ replace that default with a sum over the configured traits $t_k$.
 
 ```math

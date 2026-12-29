@@ -8,7 +8,9 @@ Remaining visitors use generated defaults. Small groups may get no visitors.
 
 ## Translate preferences into actions
 
-- Set persona `traits` between 0 and 1. Default category influences are
+- Set persona `traits` to exact values between 0 and 1. For new visitors,
+  unspecified traits follow independent Beta(2, 2) distributions centered
+  at 0.5. Saved visitors keep their traits. Default category influences are
   discovery → curiosity, consumption and general → engagement, creation →
   patience, social → sociability, transaction and destructive → impulsiveness,
   management → consistency. An action's `affinity` can override this mapping.

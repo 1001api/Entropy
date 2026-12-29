@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	mathrand "math/rand"
 	randv2 "math/rand/v2"
 	"net/http"
@@ -70,7 +71,8 @@ func NewUser(c *config.Config, id, seed int64) (User, error) {
 	u.BedHour = 21 + r.Intn(3)
 	traits := map[string]any{}
 	for _, k := range []string{"curiosity", "patience", "impulsiveness", "engagement", "sociability", "consistency"} {
-		traits[k] = r.Float64()
+		// Invert the Beta(2,2) CDF 3x² − 2x³ with one draw to preserve the seeded identity stream.
+		traits[k] = .5 + math.Sin(math.Asin(2*r.Float64()-1)/3)
 	}
 	var share float64
 	for _, p := range c.Personas {

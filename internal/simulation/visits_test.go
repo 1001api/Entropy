@@ -63,6 +63,7 @@ func TestVisits(t *testing.T) {
 				var delays []time.Duration
 				shares := map[string]float64{}
 				var visits, abandoned, budget, empty int
+				var exits, decisions [2]int
 				for _, seed := range []int64{94, 2026, 7103} {
 					for id := int64(1); id <= 100; id++ {
 						u, err := NewUser(c, id, seed)
@@ -70,9 +71,16 @@ func TestVisits(t *testing.T) {
 							t.Fatal(err)
 						}
 						visits++
+						group := 0
+						if u.trait("patience") >= .5 {
+							group = 1
+						}
 						now := start
 						for {
 							name := Choose(c, &u, now)
+							if u.Last != "" && u.Reason != "Visit budget reached" {
+								decisions[group]++
+							}
 							if name == "leave" {
 								elapsed += now.Sub(start)
 								switch u.Reason {
@@ -83,6 +91,7 @@ func TestVisits(t *testing.T) {
 										empty++
 									} else {
 										abandoned++
+										exits[group]++
 									}
 								default:
 									t.Fatal(u.Reason)
@@ -106,6 +115,9 @@ func TestVisits(t *testing.T) {
 				}
 				if budget == 0 || len(shares) != n {
 					t.Fatal(budget, shares)
+				}
+				if script.name == "failed" {
+					t.Logf("failure exits by patience <0.5 and >=0.5: %v / %v", exits, decisions)
 				}
 				slices.Sort(delays)
 				count := len(delays)
