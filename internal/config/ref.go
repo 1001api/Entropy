@@ -48,7 +48,7 @@ func parse(s string) ([]token, error) {
 		if dataset, ok := strings.CutPrefix(t.ref, "dataset."); ok {
 			_, selector, _ := strings.Cut(dataset, ".")
 			mode, _, nested := strings.Cut(selector, ".")
-			if !slices.Contains([]string{"", "first", "last", "random", "count"}, mode) || mode == "count" && nested {
+			if !slices.Contains([]string{"", "first", "last", "random", "preferred", "count"}, mode) || mode == "count" && nested {
 				return nil, errors.New("invalid dataset selector")
 			}
 		}
@@ -101,13 +101,22 @@ func lookup(ref string, vars map[string]any, probe bool) (any, error) {
 				x = v[0]
 			case "last":
 				x = v[len(v)-1]
-			case "random":
+			case "random", "preferred":
 				if probe {
 					x = v[0]
 					continue
 				}
+				r, _ := vars["rng"].(*rand.Rand)
+				if key == "preferred" {
+					seed, ok := vars["seed"].(int64)
+					if !ok || r == nil {
+						return nil, ErrMissing
+					}
+					x = Preferred(r, seed, v)
+					continue
+				}
 				i := 0
-				if r, ok := vars["rng"].(*rand.Rand); ok {
+				if r != nil {
 					i = r.Intn(len(v))
 				} else {
 					i = rand.Intn(len(v))
@@ -264,7 +273,8 @@ func (a Action) CanReplay() bool {
 	for _, ref := range Dependencies(a) {
 		root, _, _ := strings.Cut(ref, ".")
 		if !slices.Contains([]string{"$user", "$traits", "$memory", "$session"}, root) ||
-			strings.HasSuffix(ref, ".random") || strings.Contains(ref, ".random.") {
+			strings.HasSuffix(ref, ".random") || strings.Contains(ref, ".random.") ||
+			strings.HasSuffix(ref, ".preferred") || strings.Contains(ref, ".preferred.") {
 			return false
 		}
 	}

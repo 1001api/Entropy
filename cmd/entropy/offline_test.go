@@ -61,7 +61,7 @@ func TestShopPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := buf.String()
-	for _, want := range []string{"products.list GET weight=", "products.detail GET weight=0 auth=false inputs=[$session.products.random] missing=$session.products.random", "orders.checkout POST weight=0 auth=true", "auth.login POST inputs=[$user.email, $user.password]"} {
+	for _, want := range []string{"products.list GET weight=", "products.detail GET weight=0 auth=false inputs=[$session.products.preferred] missing=$session.products.preferred", "orders.checkout POST weight=0 auth=true", "auth.login POST inputs=[$user.email, $user.password]"} {
 		if !strings.Contains(s, want) {
 			t.Error(s)
 		}

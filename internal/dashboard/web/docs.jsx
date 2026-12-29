@@ -93,7 +93,7 @@ const topics = {
       <blockquote>Visitor ID ≤ cumulative share × population size</blockquote>
       <p>For 10 visitors and shares of 25% and 75%, the first cutoff is 2.5. IDs 1 and 2 get the first persona. IDs 3 through 10 get the second. Small populations can miss a low-share persona entirely.</p>
       <Population />
-      <p>Default return delays follow a Weibull distribution. Habit shortens the wait and halves every seven simulated days. Explicit intervals retain their 50–150% range before sleep and routine adjustments. With persona churn enabled, a visitor can permanently leave. Churned visitors have no deadline, even after restarting.</p>
+      <p>Habit shortens the wait and halves every seven simulated days. Explicit intervals retain their 50–150% range before sleep and routine adjustments. With persona churn enabled, a visitor can permanently leave. Churned visitors have no deadline, even after restarting.</p>
       <h2>What the seed controls</h2>
       <p>Entropy combines the seed and visitor ID with bitwise XOR. Default wake hours are drawn from 6 through 9 and bed hours from 21 through 23. Default traits are independent Beta(2, 2) draws between 0 and 1. Values near 0.5 are more common than extremes. Persona settings override hours and set exact trait values.</p>
       <p>Existing visitors retain their traits. Compare new visitors in <a href="#users">People</a>. The seed alone cannot reproduce response times, backend state or generated passwords.</p>

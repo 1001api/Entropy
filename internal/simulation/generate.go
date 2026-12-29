@@ -21,6 +21,7 @@ func (u *User) inputs(c *config.Config) map[string]any {
 	vars := c.WithTime(u.Vars, u.LastStep, u.Persona, u.Seed)
 	r := u.rng()
 	vars["rng"] = r
+	vars["seed"] = u.Seed
 	vars["generate"] = func(name string) (any, error) {
 		switch {
 		case name == "uuid()":
@@ -45,22 +46,24 @@ func (u *User) inputs(c *config.Config) map[string]any {
 				return nil, config.ErrMissing
 			}
 			mode, field, _ := strings.Cut(selector, ".")
-			index := 0
+			row := rows[0]
 			switch mode {
 			case "count":
 				return len(rows), nil
 			case "last":
-				index = len(rows) - 1
+				row = rows[len(rows)-1]
 			case "first":
 			case "", "random":
-				index = r.Intn(len(rows))
+				row = rows[r.Intn(len(rows))]
+			case "preferred":
+				row = config.Preferred(r, u.Seed, rows)
 			default:
 				return nil, config.ErrMissing
 			}
 			if field == "" {
-				return rows[index], nil
+				return row, nil
 			}
-			return config.Resolve("$session."+field, map[string]any{"session": rows[index], "rng": r})
+			return config.Resolve("$session."+field, map[string]any{"session": row, "rng": r, "seed": u.Seed})
 		}
 		return nil, config.ErrMissing
 	}

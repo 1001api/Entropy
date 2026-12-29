@@ -26,7 +26,7 @@ features:
           session.ids: $.data[*].id
       inspect:
         method: GET
-        path: /products/${session.ids.random}
+        path: /products/${session.ids.preferred}
         category: consumption
         weight: 2
         requires:

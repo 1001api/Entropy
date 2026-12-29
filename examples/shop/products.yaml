@@ -10,7 +10,7 @@ actions:
       session.products: $.data[*].id
   detail:
     method: GET
-    path: /products/${session.products.random}
+    path: /products/${session.products.preferred}
     category: consumption
     weight: 20
     requires:

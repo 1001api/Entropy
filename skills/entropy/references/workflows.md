@@ -9,6 +9,14 @@ captures `$.data[*].id` into `session.ids`. The detail path uses
 and use the scalar directly. Keep related fields together when their pairing
 matters. Independent random selections can refer to different records.
 
+Use `/products/${session.ids.preferred}` or `$dataset.products.preferred.id`
+in requests when list order represents popularity. Rank starts at 1 and
+weight falls as (rank + 1)⁻¹·¹⁵. The visitor gives four times the weight
+to a stable subset of categories derived from their saved seed. Selection
+uses a row's `category`, then `id`, scalar value or position as available.
+Use `.random` for uniform draws. Each occurrence draws independently.
+
+
 Use `session` for this visit and `memory` for future visits. In a body,
 `cart_id: $session.cart.id` passes a typed value. For eligibility use bare
 keys such as `requires: {session.cart.count: {gt: 0}}`. Ensure a visitor can

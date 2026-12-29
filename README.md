@@ -147,6 +147,13 @@ For each action $i \in A$, Entropy combines its YAML weight $w_i$, personality f
 s_i = \frac{w_i p_i m_i}{1 + f} e^{Q_{c(i)}}
 ```
 
+Use `/products/${session.ids.preferred}` or `$dataset.products.preferred.id`
+in requests when list order represents popularity. Rank starts at 1 and
+weight falls as (rank + 1)⁻¹·¹⁵. The visitor gives four times the weight
+to a stable subset of categories derived from their saved seed. Selection
+uses a row's `category`, then `id`, scalar value or position as available.
+Use `.random` for uniform draws. Each occurrence draws independently.
+
 Default return proposals use a Weibull distribution with shape 0.8 and scale
 `(5 - 4 × engagement) / (1 + habit)` hours. Each completed visit closes
 20% of the gap to full habit. Habit halves every seven simulated days.

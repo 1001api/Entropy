@@ -75,7 +75,7 @@ func TestPrivateFields(t *testing.T) {
 
 func TestIdempotencyWarnings(t *testing.T) {
 	t.Setenv("API_KEY", "never-print-me")
-	for _, body := range []string{"$env.API_KEY", "$uuid()", "$time.now", "$user.items.random", "$random.int(1, 3)", "$user.id", "$user.random_id"} {
+	for _, body := range []string{"$env.API_KEY", "$uuid()", "$time.now", "$user.items.random", "$user.items.preferred.id", "$random.int(1, 3)", "$user.id", "$user.random_id"} {
 		s := strings.Replace(inline, "method: GET", "method: POST, idempotent: true, body: '"+body+"'", 1)
 		c, err := loadText(t, prefix+s)
 		if err != nil {
