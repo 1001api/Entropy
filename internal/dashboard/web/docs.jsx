@@ -6,13 +6,14 @@ import { Summary, title } from './common'
 
 function Draw() {
   const [scale, setScale] = useState(1)
-  const scores = [0.3 * scale, 0.1 * scale, 0.05]
-  const total = scores.reduce((a, b) => a + b)
+  const read = 0.3 * scale
+  const stay = 1 / 1.05
+  const chances = [stay * read / (read + 0.1), stay * 0.1 / (read + 0.1), 1 - stay]
   const colors = ['bg-teal-600', 'bg-blue-700', 'bg-slate-300']
   return (
     <figure className="my-6 rounded-xl bg-slate-50 p-4 sm:p-6">
       <figcaption className="flex items-center justify-between gap-2">
-        <label htmlFor="weight-scale" className="font-semibold text-slate-950">Action weights</label>
+        <label htmlFor="weight-scale" className="font-semibold text-slate-950">Read weight</label>
         <button className="flex cursor-pointer items-center gap-1.5 text-sm text-teal-800 hover:underline" onClick={() => setScale(1)}>
           <RotateCcw size={15} aria-hidden="true" /> Use 1×
         </button>
@@ -23,14 +24,13 @@ function Draw() {
         <output htmlFor="weight-scale" className="w-14 text-right font-semibold text-teal-800">{scale.toFixed(1)}×</output>
       </div>
       <div className="flex h-5 overflow-hidden rounded" aria-hidden="true">
-        {scores.map((s, i) => <span key={i} className={colors[i]} style={{ width: (100 * s / total) + '%' }} />)}
+        {chances.map((s, i) => <span key={i} className={colors[i]} style={{ width: (100 * s) + '%' }} />)}
       </div>
       <dl aria-live="polite" className="mt-4 grid grid-cols-3 gap-2">
         {['Read', 'Search', 'Leave'].map((name, i) => (
           <div key={name}>
             <dt className="flex items-center gap-2 text-sm"><span className={'size-2.5 rounded-sm ' + colors[i]} />{name}</dt>
-            <dd className="text-xl font-semibold text-slate-950 sm:text-2xl">{(100 * scores[i] / total).toFixed(1)}%</dd>
-            <dd className="text-xs text-slate-600 sm:text-sm">{scores[i].toFixed(2)} / {total.toFixed(2)}</dd>
+            <dd className="text-xl font-semibold text-slate-950 sm:text-2xl">{(100 * chances[i]).toFixed(1)}%</dd>
           </div>
         ))}
       </dl>
@@ -41,19 +41,12 @@ function Draw() {
 const topics = {
   'Math of Entropy': {
     'Action probabilities': <>
-      <p>Why does Read have a 66.7% chance when it carries three times the weight of Search? The visitor has a third option. They can leave.</p>
+      <p>Visitors first decide whether to stay. Those who stay choose among eligible actions. Adjust Read to see how it competes with Search.</p>
       <Draw />
-      <p>Move the slider to 10×. Read still wins three out of four draws <em>among actions</em>, but the chance of leaving falls from 11.1% to 1.2%. At zero, only Leave remains.</p>
+      <p>At 1×, Read wins three out of four action draws. The chance of leaving stays at 4.8% as Read changes because Search remains available.</p>
       <h2>From scores to probabilities</h2>
-      <p>Divide each score by the weight of all available choices. Here S<sub>i</sub> is the adjusted score for action i, and L is the weight of leaving.</p>
-      <blockquote className="flex items-center justify-center gap-3" aria-label="Probability of action i equals its score divided by the total weight">
-        <span>P(i) =</span>
-        <span className="inline-grid">
-          <span className="border-b border-current">S<sub>i</sub></span>
-          <span className="px-3">L + Σ S<sub>j</sub></span>
-        </span>
-      </blockquote>
-      <p>Substitute L in the numerator for the probability of leaving. At 1× the total is 0.45. Entropy draws uniformly from zero up to that total, excluding the upper bound. In sorted action order, Read takes the first 0.30, Search the next 0.10 and Leave the last 0.05. A draw of 0.36 selects Search.</p>
+      <p>With leave odds L, the chance of staying is 1 / (1 + L). Multiply this by the action’s share of the total positive score. If every score is zero, the visitor leaves.</p>
+      <blockquote>P(Read) = 1 / 1.05 × 0.30 / 0.40 ≈ 71.4%</blockquote>
       <h2>How Entropy scores an action</h2>
       <p>Blocks, once limits, cooldowns, forbidden repeats, unmet conditions and missing inputs can remove an action. For eligible actions Entropy calculates a relative score.</p>
       <blockquote>S<sub>i</sub> = weight × max(0, affinity) × auth × history × modifiers × goal ÷ (1 + fatigue)</blockquote>
@@ -73,7 +66,7 @@ const topics = {
       <blockquote>Slow threshold = (1 + 5 × patience) seconds</blockquote>
       <p>At patience 0.5, exactly 3 seconds is timely. A timely success halves existing frustration. A slower result or failure increases it.</p>
       <blockquote>Increase = 0.6 − 0.4 × patience</blockquote>
-      <p>Start at zero frustration and fatigue, with engagement 0.5 and attention 1. An ordinary action adds 0.03 fatigue. A timely success gives a leave weight of 0.08. A slow success adds 0.4 frustration, raising the leave weight to 0.48.</p>
+      <p>Start at zero frustration and fatigue, with engagement 0.5 and attention 1. An ordinary action adds 0.03 fatigue. A timely success gives leave odds of 0.08. A slow success adds 0.4 frustration, raising the leave odds to 0.48.</p>
       <Fatigue />
       <h2>Time before the next choice</h2>
       <blockquote>Delay = (1 + 5U) × (1.5 − impulsiveness) × (2 − attention) seconds</blockquote>

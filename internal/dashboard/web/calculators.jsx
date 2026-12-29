@@ -16,8 +16,7 @@ export function Fatigue() {
   const [frustration, setFrustration] = useState(0)
   const fatigue = actions * 0.03
   const leave = 0.05 + frustration + fatigue
-  const score = 1 / (1 + fatigue)
-  const chance = 100 * leave / (leave + score)
+  const chance = 100 * leave / (leave + 1)
   return <figure className="calculator">
     <figcaption>How fatigue changes the next draw</figcaption>
     <Slider label="Ordinary action updates" value={actions} set={setActions} max={50} step={1} />
@@ -25,8 +24,8 @@ export function Fatigue() {
     <div aria-hidden="true" className="h-3 overflow-hidden rounded bg-slate-200">
       <div className="h-full bg-teal-600" style={{ width: chance + '%' }} />
     </div>
-    <output>Chance of leaving <b>{chance.toFixed(1)}%</b> with fatigue {number(fatigue)}, leave weight {number(leave)} and total action score {number(score)}.</output>
-    <small>Assumes engagement 0.5, attention 1 and a combined action score of 1 before fatigue. Set frustration to 0.4 to model the slow success above.</small>
+    <output>Chance of leaving <b>{chance.toFixed(1)}%</b> with fatigue {number(fatigue)} and leave odds {number(leave)}.</output>
+    <small>Assumes engagement 0.5, attention 1 and at least one positive action score. Set frustration to 0.4 to model the slow success above.</small>
   </figure>
 }
 

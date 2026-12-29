@@ -19,7 +19,8 @@ import (
 func TestJourney(t *testing.T) {
 	path := testshop.New(t, func(n int64) bool { return n == 1 },
 		"size: 10", "size: 1", "time_scale: 1", "time_scale: 60",
-		"cooldown: 5m", "cooldown: 0s", "weight: 20", "weight: 1000000")
+		"cooldown: 5m", "cooldown: 0s",
+		"population:", "population:\n  personas: [{name: shopper, share: 1, arrival_spread: 1s, return_interval: 1m}]")
 	o := options{path: path, world: "shop"}
 	args := []string{"--config", path, "--world", o.world}
 	var identity string

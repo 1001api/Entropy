@@ -14,7 +14,8 @@ Remaining visitors use generated defaults. Small groups may get no visitors.
   management → consistency. An action's `affinity` can override this mapping.
 - Give eligible actions relative `weight` (default 1, zero disables). A weight
   of 2 gives twice the base weight of 1. Actual choices also depend on traits,
-  novelty, repetition, fatigue and the chance of leaving.
+  novelty and repetition. Visitors decide whether to stay first. Increasing
+  all weights equally does not keep them longer. With no positive scores they leave.
 - Use `requires` for hard prerequisites. Use `modifiers` for preferences, e.g.
   `[{when: {time.weekend: {eq: true}}, multiply: 1.5}]`. Fatigue and frustration
   increase the chance of leaving. Allow visitors to abandon a funnel.

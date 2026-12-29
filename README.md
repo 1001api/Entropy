@@ -123,7 +123,7 @@ choose_route:
 
 1. **Check eligibility.** A new session has no route IDs. The `requires` rule excludes `choose_route` despite its weight of 8. The rider can still pick `network`, which has a weight of 2.
 2. **Save the response.** Suppose the rider picks `network`. Entropy sends `GET /routes` and uses `capture` to save the returned IDs in `session.route_id`.
-3. **Choose again.** Now `choose_route` can compete with other actions and the option to leave. If it wins, `.random` picks one saved ID and Entropy sends a request such as `GET /routes/6`.
+3. **Choose again.** Now `choose_route` can compete with other actions if the rider stays. If it wins, `.random` picks one saved ID and Entropy sends a request such as `GET /routes/6`.
 
 When the rider leaves, Entropy clears the session data. Values saved under `memory` carry over to the next visit, as in the [reading scenario](examples/reading/entropy.yaml), where visitors remember recent articles. Across the population, these individual decisions determine how often each endpoint gets called and when requests overlap.
 
@@ -131,7 +131,7 @@ Entropy sends HTTP requests directly. Browser rendering and frontend JavaScript 
 
 ## The math behind Entropy
 
-Entropy uses **agent-based simulation**. An event queue determines when each visitor acts. When a visitor is free to choose, Entropy draws from the available actions and the option to leave.
+Entropy uses **agent-based simulation**. An event queue determines when each visitor acts. When a visitor is free to choose, Entropy first decides whether to stay, then draws from the available actions.
 
 ### 1. Determine which choices are available
 
@@ -155,7 +155,7 @@ p_i = \max\left(0,\ 1 + \sum_k c_{ik}(t_k - 0.5)\right)
 
 The multiplier $m_i$ combines novelty, repetition, registration status and matching scenario modifiers. If the action is the visitor's current goal, Entropy triples its score.
 
-Leaving has its own score. It rises with frustration $r$ and fatigue $f$, and falls with engagement $e$ and attention $a$. Attention defaults to 1. At zero attention, the routine interrupts the visit before the draw.
+Leaving has its own odds, independent of the number and weights of eligible actions. The odds rise with frustration $r$ and fatigue $f$, and fall with engagement $e$ and attention $a$. Attention defaults to 1. At zero attention, the routine interrupts the visit before the draw.
 
 ```math
 s_{\text{leave}} = \frac{(0.05 + r + f)(1.5 - e)}{a}
@@ -163,19 +163,14 @@ s_{\text{leave}} = \frac{(0.05 + r + f)(1.5 - e)}{a}
 
 ### 3. Convert scores into probabilities
 
-Let $X$ be the outcome of the draw. Entropy divides each score by the total $Z$ to obtain a categorical distribution.
+If every action scores zero, the visitor leaves. Otherwise Entropy makes two draws. The first decides whether to stay. The second chooses an action in proportion to its score.
 
 ```math
-Z = s_{\text{leave}} + \sum_{i \in A} s_i
+P(\text{stay}) = \frac{1}{1+s_{\text{leave}}},
+\qquad P(i) = P(\text{stay})\frac{s_i}{\sum_{j \in A}s_j}
 ```
 
-```math
-P(X = i) = \frac{s_i}{Z},
-\qquad
-P(X = \text{leave}) = \frac{s_{\text{leave}}}{Z}
-```
-
-For example, suppose the **adjusted scores** for `network`, `choose_route` and leaving are 2, 8 and 1. The rider chooses a route with probability $8/11 \approx 72.7\%$. Doubling the route weight raises that probability to $16/19 \approx 84.2\%$. The odds double because the other scores stay fixed. If every action scores zero, the visitor leaves.
+For example, with adjusted scores of 2 for `network` and 8 for `choose_route`, a rider who stays chooses a route 80% of the time. If the probability of staying is 90%, the overall chance of choosing a route is 72%. Doubling both action weights leaves these probabilities unchanged.
 
 ### 4. Update state from the response
 

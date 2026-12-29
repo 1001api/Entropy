@@ -81,12 +81,13 @@ func Score(a config.Action, u *User, name string, now time.Time, vars map[string
 	return weight
 }
 
-func (u *User) leaveWeight(routine config.Routine) float64 {
-	total := (.05 + u.Frustration + u.Fatigue) * (1.5 - u.trait("engagement"))
-	if routine.Attention != nil && *routine.Attention > 0 {
-		total /= *routine.Attention
+func (u *User) continueChance(routine config.Routine) float64 {
+	odds := (.05 + u.Frustration + u.Fatigue) * (1.5 - u.trait("engagement"))
+	attention := 1.0
+	if routine.Attention != nil {
+		attention = *routine.Attention
 	}
-	return total
+	return attention / (attention + odds)
 }
 
 func Choose(c *config.Config, u *User, now time.Time) string {
@@ -136,26 +137,14 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 		}
 		u.Pending = ""
 	}
-	leave := u.leaveWeight(routine)
-	total := leave
+	var total float64
 	names := slices.Sorted(maps.Keys(c.Actions))
 	weights := make([]float64, len(names))
 	for i, k := range names {
 		weights[i] = Score(c.Actions[k], u, k, now, vars)
 		total += weights[i]
 	}
-	draw := u.rng().Float64() * total
-	for i, k := range names {
-		draw -= weights[i]
-		if draw < 0 {
-			if c.Actions[k].Auth {
-				return u.onboard(c, k)
-			}
-			return k
-		}
-	}
-	u.Reason = "Chose to leave"
-	if total == leave {
+	if total == 0 {
 		u.Reason = "No eligible actions"
 		for _, k := range names {
 			if strings.HasPrefix(excluded(c.Actions[k], u, k, now, vars), "Cooldown") {
@@ -163,8 +152,29 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 				break
 			}
 		}
+		return "leave"
 	}
-	return "leave"
+	r := u.rng()
+	if r.Float64() >= u.continueChance(routine) {
+		u.Reason = "Chose to leave"
+		return "leave"
+	}
+	draw := r.Float64() * total
+	var selected string
+	for i, k := range names {
+		if weights[i] == 0 {
+			continue
+		}
+		selected = k
+		draw -= weights[i]
+		if draw < 0 {
+			break
+		}
+	}
+	if c.Actions[selected].Auth {
+		return u.onboard(c, selected)
+	}
+	return selected
 }
 
 // Explain describes the weighted draw before authentication, without advancing the visitor.
@@ -174,8 +184,7 @@ func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
 	weights := map[string]float64{}
 	unavailable := map[string]string{}
-	total := u.leaveWeight(routine)
-	weights["leave"] = total
+	var total float64
 	for _, name := range slices.Sorted(maps.Keys(c.Actions)) {
 		a := c.Actions[name]
 		weight := Score(a, &u, name, now, vars)
@@ -190,8 +199,13 @@ func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 		}
 		unavailable[name] = reason
 	}
-	for name, v := range weights {
-		weights[name] = v / total
+	stay := 0.0
+	if total > 0 {
+		stay = u.continueChance(routine)
 	}
+	for name, v := range weights {
+		weights[name] = v / total * stay
+	}
+	weights["leave"] = 1 - stay
 	return map[string]any{"routine": routine.Name, "engagement": u.trait("engagement"), "fatigue": u.Fatigue, "frustration": u.Frustration, "goal": u.Goal, "weights": weights, "unavailable": unavailable}
 }

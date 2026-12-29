@@ -79,3 +79,37 @@ func TestRandomFieldEligibility(t *testing.T) {
 		}
 	}
 }
+
+func TestDepartureIndependentOfMenu(t *testing.T) {
+	one, four := visitMenu(t, 1), visitMenu(t, 4)
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	u, err := NewUser(one, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Active = true
+	u.Frustration = .5
+	weights := func(c *config.Config) map[string]float64 { return u.Explain(c, now)["weights"].(map[string]float64) }
+	leave := weights(one)["leave"]
+	if w := weights(four); w["leave"] != leave || math.Abs(4*w["menu.a"]+leave-1) > 1e-12 {
+		t.Fatal(w, leave)
+	}
+	other := u
+	exits := 0
+	for range 2000 {
+		a, b := Choose(one, &u, now), Choose(four, &other, now)
+		if (a == "leave") != (b == "leave") {
+			t.Fatal(a, b)
+		}
+		if a == "leave" {
+			exits++
+		}
+	}
+	if math.Abs(float64(exits)/2000-leave) > .04 {
+		t.Fatal(exits, leave)
+	}
+	clear(one.Actions)
+	if weights(one)["leave"] != 1 {
+		t.Fatal("empty menu")
+	}
+}
