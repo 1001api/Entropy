@@ -34,7 +34,7 @@ func TestRetention(t *testing.T) {
 						if now != start {
 							hourly[now.Hour()]++
 						}
-						u.recoverAt(now)
+						u.recoverAt(now, c.Model())
 						u.Active = true
 						u.Frustration = frustration
 						result, err := Step(t.Context(), c, &u, "leave", nil)
@@ -73,7 +73,7 @@ func TestHabit(t *testing.T) {
 	if u.Habit != .2 {
 		t.Fatal(u.Habit)
 	}
-	u.recoverAt(now.Add(7 * 24 * time.Hour))
+	u.recoverAt(now.Add(7*24*time.Hour), c.Model())
 	if u.Habit != .1 {
 		t.Fatal(u.Habit)
 	}
@@ -90,5 +90,39 @@ func BenchmarkReturn(b *testing.B) {
 	for b.Loop() {
 		u.Active = true
 		u.nextVisit(c, false, now)
+	}
+}
+
+func TestBehaviorOverrides(t *testing.T) {
+	c := visitMenu(t, 1)
+	b := c.Behavior
+	b.LeaveOdds = 1
+	b.HabitRate = .5
+	b.HabitHalfLife, b.FatigueHalfLife, b.FrustrationHalfLife = time.Minute, time.Minute, 2*time.Minute
+	u, err := NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Vars["traits"].(map[string]any)["engagement"] = .5
+	start := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	u.Active = true
+	u.LastStep = start
+	if w := u.Explain(c, start)["weights"].(map[string]float64); w["leave"] != .5 {
+		t.Fatal(w)
+	}
+	u.nextVisit(c, false, start)
+	if u.Habit != .5 {
+		t.Fatal(u.Habit)
+	}
+	u.Fatigue, u.Frustration = 1, 1
+	now := start.Add(2 * time.Minute)
+	info := u.Explain(c, now)
+	Choose(c, &u, now)
+	if u.Habit != .125 || u.Fatigue != .25 || u.Frustration != .5 || info["fatigue"] != u.Fatigue || info["frustration"] != u.Frustration {
+		t.Fatal(info)
+	}
+	u.learn("general", true, 0)
+	if u.Rewards != nil {
+		t.Fatal(u.Rewards)
 	}
 }

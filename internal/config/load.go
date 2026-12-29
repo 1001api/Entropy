@@ -21,6 +21,7 @@ import (
 
 type Config struct {
 	timeUnused       bool
+	Behavior         *Behavior
 	BaseURL          string
 	Database         Database
 	Size             int
@@ -60,6 +61,7 @@ type Action struct {
 	Weight                       float64
 	Repeatable                   *bool
 	Cooldown                     time.Duration
+	ThinkTime                    *ThinkTime `yaml:"think_time"`
 	Affinity                     map[string]float64
 	Headers                      map[string]string
 	Body                         any
@@ -99,6 +101,7 @@ type document struct {
 		Personas         []Persona
 	}
 	Simulation struct {
+		Behavior Behavior
 		Timezone string
 		Periods  []Period
 		Scale    float64 `yaml:"time_scale"`
@@ -155,6 +158,7 @@ func Load(path string) (*Config, error) {
 
 func loadBytes(path string, b []byte) (*Config, error) {
 	var d document
+	d.Simulation.Behavior = defaults
 	d.Simulation.Scale = 1
 	d.Simulation.Timezone = "UTC"
 	if err := decode(b, &d); err != nil {
@@ -166,6 +170,11 @@ func loadBytes(path string, b []byte) (*Config, error) {
 		return nil, fmt.Errorf("%s: invalid simulation.timezone", path)
 	}
 	c := &Config{BaseURL: d.BaseURL, Database: d.Database, Size: p.Size, Scale: d.Simulation.Scale, Zone: zone, Locale: p.Locale, Personas: p.Personas, Actions: map[string]Action{}, Auth: map[string]Action{}, Data: map[string][]map[string]any{}}
+	behavior := d.Simulation.Behavior
+	if err := behavior.validate(); err != nil {
+		return nil, fmt.Errorf("%s: simulation.behavior: %w", path, err)
+	}
+	c.Behavior = &behavior
 	c.Periods = d.Simulation.Periods
 	for i := range c.Periods {
 		if err := c.Periods[i].validate(); err != nil {
@@ -300,6 +309,11 @@ func traitsOK(m map[string]float64, bounded bool) bool {
 }
 
 func (a *Action) prepare(auth bool) error {
+	if a.ThinkTime != nil {
+		if err := a.ThinkTime.validate(*a); err != nil {
+			return fmt.Errorf("think_time: %w", err)
+		}
+	}
 	if auth && (a.Steps != nil || a.Parallel != nil || a.Repeat != nil) {
 		return errors.New("auth requires a single request")
 	}
@@ -324,7 +338,7 @@ func (a *Action) prepare(auth bool) error {
 		if a.Parallel != nil && (s.Parallel != nil || s.Repeat != nil || s.Idempotent || (s.Method != "GET" && s.Method != "HEAD")) {
 			return fmt.Errorf("parallel[%d]: expected an independent GET or HEAD request", i)
 		}
-		if s.Steps != nil || s.Category != "" || s.Weight != 0 || s.Once != "" || s.Auth || s.Repeatable != nil || s.Cooldown != 0 || s.Affinity != nil || s.Requires != nil || s.Modifiers != nil || s.OnError != "" {
+		if s.Steps != nil || s.Category != "" || s.Weight != 0 || s.Once != "" || s.Auth || s.Repeatable != nil || s.Cooldown != 0 || s.ThinkTime != nil || s.Affinity != nil || s.Requires != nil || s.Modifiers != nil || s.OnError != "" {
 			return fmt.Errorf("%s[%d]: put behavior and auth on the parent action", kind, i)
 		}
 		s.Category, s.Source, s.Auth, s.OnError = a.Category, a.Source, a.Auth, a.OnError

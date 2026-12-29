@@ -27,6 +27,7 @@ With no command, serve the dashboard and preselect entropy.yaml if available.
   init       Create a starter entropy.yaml without overwriting files
   validate   Check configuration and data files offline
   dry-run    Preview action weights and inputs for a fresh visitor
+  calibrate  Fit behavior defaults offline from training and validation summaries
   run        Serve the local dashboard and wait for Start unless timed
   reconcile  Clear API state, learned rewards, habit and churn after a backend reset
   unblock    Allow one blocked action after checking the backend
@@ -41,9 +42,13 @@ func execute(ctx context.Context, args []string) error {
 	case "-h", "--help", "help":
 		fmt.Println(usage)
 		return nil
-	case "init", "validate", "dry-run":
+	case "init", "validate", "dry-run", "calibrate":
 		f := flag.NewFlagSet(args[0], flag.ContinueOnError)
 		path := f.String("config", "entropy.yaml", "configuration file")
+		var stats string
+		if args[0] == "calibrate" {
+			f.StringVar(&stats, "stats", "", "YAML file with training and validation p50, p95 and optional leave_rate")
+		}
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -53,9 +58,15 @@ func execute(ctx context.Context, args []string) error {
 		if args[0] == "init" {
 			return writeStarter(*path)
 		}
+		if args[0] == "calibrate" && stats == "" {
+			return errors.New("calibrate requires --stats")
+		}
 		c, err := load(*path)
 		if err != nil {
 			return err
+		}
+		if args[0] == "calibrate" {
+			return calibrate(os.Stdout, c, stats)
 		}
 		if args[0] == "dry-run" {
 			return preview(os.Stdout, c)

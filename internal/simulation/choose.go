@@ -114,8 +114,8 @@ func (u *User) choices(c *config.Config, now time.Time, vars map[string]any, wei
 	return names, total
 }
 
-func (u *User) continueChance(routine config.Routine) float64 {
-	odds := (.05 + u.Frustration + u.Fatigue) * (1.5 - u.trait("engagement"))
+func (u *User) continueChance(routine config.Routine, base float64) float64 {
+	odds := (base + u.Frustration + u.Fatigue) * (1.5 - u.trait("engagement"))
 	attention := 1.0
 	if routine.Attention != nil {
 		attention = *routine.Attention
@@ -124,19 +124,19 @@ func (u *User) continueChance(routine config.Routine) float64 {
 }
 
 // LastStep anchors both live decisions and read-only projections in virtual time.
-func (u *User) recoverAt(now time.Time) {
+func (u *User) recoverAt(now time.Time, b *config.Behavior) {
 	if !u.LastStep.IsZero() && now.After(u.LastStep) {
-		minutes := now.Sub(u.LastStep).Minutes()
-		u.Habit *= float32(math.Exp2(-minutes / (7 * 24 * 60)))
-		u.Fatigue *= math.Exp2(-minutes / 15)
-		u.Frustration *= math.Exp2(-minutes / 5)
+		elapsed := -float64(now.Sub(u.LastStep))
+		u.Habit *= float32(math.Exp2(elapsed / float64(b.HabitHalfLife)))
+		u.Fatigue *= math.Exp2(elapsed / float64(b.FatigueHalfLife))
+		u.Frustration *= math.Exp2(elapsed / float64(b.FrustrationHalfLife))
 	}
 	u.LastStep = now
 }
 
 func Choose(c *config.Config, u *User, now time.Time) string {
 	now = now.In(c.Zone)
-	u.recoverAt(now)
+	u.recoverAt(now, c.Model())
 	u.Reason = "Between actions"
 	if !u.awake(now) {
 		u.Reason = "Bedtime"
@@ -194,7 +194,7 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 		return "leave"
 	}
 	r := u.rng()
-	if r.Float64() >= u.continueChance(routine) {
+	if r.Float64() >= u.continueChance(routine, c.Model().LeaveOdds) {
 		u.Reason = "Chose to leave"
 		return "leave"
 	}
@@ -219,7 +219,7 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 // Explain describes the weighted draw before authentication, without advancing the visitor.
 func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 	now = now.In(c.Zone)
-	u.recoverAt(now)
+	u.recoverAt(now, c.Model())
 	routine := c.RoutineAt(now, u.Persona, u.Seed)
 	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
 	weights := map[string]float64{}
@@ -228,7 +228,7 @@ func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 	names, total := u.choices(c, now, vars, scores)
 	stay := 0.0
 	if total > 0 {
-		stay = u.continueChance(routine)
+		stay = u.continueChance(routine, c.Model().LeaveOdds)
 	}
 	for i, name := range names {
 		if scores[i] > 0 {

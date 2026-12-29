@@ -232,14 +232,18 @@ func page(c *config.Config, u *User, name string, actions []config.Action, reque
 	return result
 }
 
-func thinkTime(z, impulsiveness, attention, words float64) time.Duration {
-	seconds := 3 * math.Exp(.7*z) * (1.5 - impulsiveness) * (2 - attention)
-	seconds = min(60, max(.25, seconds))
-	// Assume 80% read at 250 words per minute.
-	if words > 0 {
-		seconds += min(1800, words*.8*60/250)
+func thinkTime(z, impulsiveness, attention float64, b *config.Behavior, t *config.ThinkTime) time.Duration {
+	median, spread := b.ThinkMedian, b.ThinkSpread
+	if t != nil {
+		if t.Median != nil {
+			median = *t.Median
+		}
+		if t.Spread != nil {
+			spread = *t.Spread
+		}
 	}
-	return time.Duration(seconds * float64(time.Second))
+	seconds := median.Seconds() * math.Exp(spread*z) * (1.5 - impulsiveness) * (2 - attention)
+	return time.Duration(min(60, max(.25, seconds)) * float64(time.Second))
 }
 
 func Step(ctx context.Context, c *config.Config, u *User, name string, client *http.Client) (Result, error) {
@@ -303,10 +307,13 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 	if u.Pending == name {
 		u.Pending = ""
 	}
+	var data map[string]any
 	if len(a.Parallel) > 0 {
 		result = page(c, u, name, actions, requests, &local)
 	} else {
-		result = fetch(&local, requests[0]).apply(c, u, name, a)
+		r := fetch(&local, requests[0])
+		data = r.data
+		result = r.apply(c, u, name, a)
 	}
 	if !result.Success && !result.Rejected && IsWrite(a) && (result.Outcome == "network_error" || result.Outcome == "invalid_response" && result.Status/100 == 2) {
 		u.Block(name)
@@ -318,7 +325,7 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 	// Auth requests and a pending authentication retry have no final action outcome.
 	category := c.Actions[name].Category
 	if category != "" && u.Pending != name {
-		u.learn(category, result.Success)
+		u.learn(category, result.Success, c.Model().LearningRate)
 	}
 	if result.Success && name == u.Goal {
 		u.Goal = ""
@@ -330,11 +337,14 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 	if v := c.RoutineAt(u.LastStep, u.Persona, u.Seed).Attention; v != nil {
 		attention = *v
 	}
-	var words float64
-	if result.Success && category == "consumption" {
-		words = result.Metrics["words"]
+	timing := a.ThinkTime
+	if step > 0 {
+		timing = c.Actions[name].ThinkTime
 	}
-	result.Delay = thinkTime(u.rng().NormFloat64(), u.trait("impulsiveness"), attention, words)
+	result.Delay = thinkTime(u.rng().NormFloat64(), u.trait("impulsiveness"), attention, c.Model(), timing)
+	if result.Success && timing != nil && timing.From != "" {
+		result.Delay += timing.Extra(data)
+	}
 	patience := u.trait("patience")
 	expected := 1 + 5*patience
 	u.Frustration += .2 * math.Log1p(result.Elapsed.Seconds()/expected)

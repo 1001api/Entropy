@@ -22,6 +22,7 @@ func (u *User) inputs(c *config.Config) map[string]any {
 	r := u.rng()
 	vars["rng"] = r
 	vars["seed"] = u.Seed
+	vars["behavior"] = c.Model()
 	vars["generate"] = func(name string) (any, error) {
 		switch {
 		case name == "uuid()":
@@ -56,14 +57,14 @@ func (u *User) inputs(c *config.Config) map[string]any {
 			case "", "random":
 				row = rows[r.Intn(len(rows))]
 			case "preferred":
-				row = config.Preferred(r, u.Seed, rows)
+				row = config.Preferred(r, u.Seed, c.Model().ZipfExponent, rows)
 			default:
 				return nil, config.ErrMissing
 			}
 			if field == "" {
 				return row, nil
 			}
-			return config.Resolve("$session."+field, map[string]any{"session": row, "rng": r, "seed": u.Seed})
+			return config.Resolve("$session."+field, map[string]any{"session": row, "rng": r, "seed": u.Seed, "behavior": c.Model()})
 		}
 		return nil, config.ErrMissing
 	}

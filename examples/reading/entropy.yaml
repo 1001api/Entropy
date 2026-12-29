@@ -29,6 +29,8 @@ features:
         category: consumption
         weight: 5
         repeatable: true
+        # Assume 80% read at 250 words per minute.
+        think_time: {from: $.words, multiplier: 0.192, cap: 30m}
         outcomes:
           success:
             status: 200

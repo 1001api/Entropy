@@ -17,6 +17,8 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
   <a href="#the-math-behind-entropy">The math</a> ·
+  <a href="#configure-visitor-behavior">Behavior</a> ·
+  <a href="#optional-offline-calibration">Calibration</a> ·
   <a href="#examples">Examples</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="#tech-stack">Tech stack</a>
@@ -40,6 +42,8 @@ Sometimes you know more about your users than your traffic. You might know how m
 | Action selection | Give actions relative weights, prerequisites and cooldowns. Visitor traits, goals and past choices influence which action comes next. |
 | HTTP workflows | Sign in, reuse values from earlier responses, chain requests or fetch independent resources in parallel. |
 | Persistent visitors | Keep data for one session or remember it across visits. Resume a saved population with its history intact. |
+| [Visitor behavior](#configure-visitor-behavior) | Tune pauses, learning, recovery, habit and popularity. Use a response field to delay a visitor’s next decision. |
+| [Offline calibration](#optional-offline-calibration) | Fit pause timing and optional departure odds from anonymized summaries and check the fit against a second period. |
 | Offline preview | Validate YAML and data files with `entropy validate`. Preview a new visitor’s action weights and inputs with `entropy dry-run`. |
 | Simulation controls | Accelerate the clock to explore a full day of traffic. Start and stop runs from the dashboard or set a duration on the command line. |
 | Visitor journeys | Inspect an individual visitor’s choices and session history, then use conversion funnels to see where visitors drop out. |
@@ -95,10 +99,13 @@ During a visit, each rider goes through the same decision loop.
 
 ```mermaid
 flowchart LR
-    A{Choose} -->|Act| B[Call the API]
+    A{Stay?} -->|Yes| E[Choose an eligible action]
+    E --> B[Call the API]
     B --> C[Update visitor state]
     C -->|After a delay| A
-    A -->|Leave| D[Schedule next visit]
+    A -->|No| D{Churn?}
+    D -->|No| F[Schedule next visit]
+    D -->|Yes| G[Stop scheduling this visitor]
 ```
 
 ### One rider's trip through the API
@@ -131,7 +138,7 @@ Entropy sends HTTP requests directly. Browser rendering and frontend JavaScript 
 
 ## The math behind Entropy
 
-Entropy uses **agent-based simulation**. An event queue determines when each visitor acts. When a visitor is free to choose, Entropy first decides whether to stay, then draws from the available actions.
+The formulas below use the [default behavior settings](#configure-visitor-behavior). Entropy uses **agent-based simulation**. An event queue determines when each visitor acts. When a visitor is free to choose, Entropy first decides whether to stay, then draws from the available actions.
 
 ### 1. Determine which choices are available
 
@@ -199,7 +206,7 @@ Completing a logical action adds 0.03 fatigue. For patience $p$, the slow-respon
 
 After a logical action, the visitor pauses for a log-normal thinking time with a 3-second median and log standard deviation 0.7 before adjustments. Entropy multiplies by (1.5 − impulsiveness) and (2 − attention), then limits the base pause to 0.25–60 simulated seconds. Slow or failed actions add 10 seconds times the updated frustration.
 
-A successful `consumption` action that reports a positive `words` metric adds reading time, capped at 30 simulated minutes. The [reading example](examples/reading/entropy.yaml) assumes visitors read 80% at 250 words per minute, adding 192 seconds for 1,000 words. These defaults are modeling assumptions.
+Actions can explicitly add a bounded pause based on a numeric response field. See [Configure visitor behavior](#configure-visitor-behavior).
 
 **Is it a Markov chain?** Two visitors who just took the same action can have different probabilities for their next choice. A Markov model would need to include the relevant history, saved values, traits, fatigue, frustration and time in its state. Entropy recomputes the scores at each draw.
 
@@ -231,6 +238,86 @@ and positive satisfaction reduce them. Satisfaction moves 10% toward +1
 or −1 with each category reward. Churned visitors remain in People without
 a deadline across restarts until reconciliation or reset.
 
+## Configure visitor behavior
+
+Start with the defaults. To change the typical pause across a scenario, merge the keys you need into its existing `simulation` section. For example, this doubles the median pause and halves the learning rate.
+
+```yaml
+simulation:
+  behavior:
+    think_median: 6s
+    learning_rate: 0.15
+```
+
+| Key under `simulation.behavior` | Default | Effect |
+| --- | --- | --- |
+| `think_median` | `3s` | Median base pause before trait and routine adjustments. Accepts 250ms to 1m. |
+| `think_spread` | `0.7` | Log standard deviation from 0 to 5. Zero removes random variation in the base pause. |
+| `leave_odds` | `0.05` | Nonnegative starting odds. For a neutral visitor, 0.05 gives a 0.05 / 1.05 ≈ 4.8% chance of leaving. |
+| `fatigue_half_life` | `15m` | Simulated time for fatigue to halve. |
+| `frustration_half_life` | `5m` | Simulated time for frustration to halve. |
+| `learning_rate` | `0.3` | Fraction of the gap to the latest category reward closed per completed action. |
+| `habit_rate` | `0.2` | Fraction of the gap to full habit closed at the end of a visit. |
+| `habit_half_life` | `168h` | Simulated time for habit to halve. |
+| `zipf_exponent` | `1.15` | Higher values concentrate `.preferred` draws on earlier rows. Accepts 1.01 to 5. |
+
+Half-lives must be positive. Learning and habit rates range from 0 to 1. A zero rate stops new updates without erasing saved values. Habit still decays.
+
+### Override a single action
+
+Place `think_time` beside the action's `method` and `path`. Override either base setting independently. To add time based on the response, supply `from`, `multiplier` and `cap` together.
+
+```yaml
+inspect:
+  method: GET
+  path: /preview
+  think_time:
+    median: 2s
+    spread: 0
+    from: $.data.duration_seconds
+    multiplier: 0.8
+    cap: 10m
+```
+
+Suppose the API returns `{"data":{"duration_seconds":100}}`. With impulsiveness 0.5 and attention 1, the base pause is 2 seconds. The response adds 100 × 0.8 = 80 seconds. At 10× speed, the visitor waits **8.2 wall seconds** after the response, assuming a fast success, enough visit budget and no `Retry-After` header. Other visitors can act during that pause.
+
+- Use a positive multiplier in simulated seconds per unit. The cap applies only to the extra pause and must be positive and at most 24h.
+- Only a successful final response can add time. A missing, nonnumeric or nonpositive field adds nothing. Slow responses and failures have [separate effects](#4-update-state-from-the-response).
+- Put timing on the parent of a sequence or repeat. A parallel group can override the base pause but has no single final response for `from`.
+
+**Migrating a reading scenario?** Metrics now count observations only. If you relied on the implicit `words` delay, add `think_time: {from: $.words, multiplier: 0.192, cap: 30m}` to the action. The [reading example](examples/reading/entropy.yaml) shows how to record the metric and configure the delay independently.
+
+### Optional offline calibration
+
+If you have anonymized observations from two separate periods, use the first to fit the model and the second to check it. Without comparable observations, keep the defaults or set explicit assumptions.
+
+Save a file such as `../stats.yaml`. The following numbers are illustrative.
+
+```yaml
+training:   {p50: 5s, p95: 12s, leave_rate: 0.10}
+validation: {p50: 5.1s, p95: 13s, leave_rate: 0.11}
+```
+
+- **Pause durations** measure the time from response completion to the next decision. Use neutral conditions (impulsiveness 0.5 and attention 1). Exclude action overrides, added delays and pauses cut short by visit limits. Both periods must satisfy `250ms < p50 <= p95 < 1m`.
+- **Leave rate** is optional. Use voluntary exits divided by eligible decisions, excluding forced exits, with engagement 0.5, attention 1 and zero fatigue and frustration. Supply a fraction in `[0, 1)` for both periods or omit it from both.
+
+Try the sample against the shop scenario from the repository root.
+
+```sh
+./entropy calibrate --config examples/shop/entropy.yaml --stats ../stats.yaml
+```
+
+Entropy fits `think_median` and `think_spread` from the training quantiles and converts the optional leave rate to `leave_odds`. It compares the fit with the current defaults using the validation period. Lower errors are better.
+
+| Validation measure | Shop defaults | Sample fit |
+| --- | ---: | ---: |
+| Mean absolute log error across p50 and p95 | 0.4228 | 0.0499 |
+| Absolute error in departure probability | 6.24 percentage points | 1.00 percentage point |
+
+The command prints the two timing settings together if timing improves. It recommends departure odds independently. Merge the suggested keys into your scenario's existing `simulation.behavior` and run `./entropy validate --config entropy.yaml`. Action overrides still take precedence.
+
+Calibration reads local files without sending traffic, opening a world or rewriting YAML. It only evaluates the neutral timing and departure models. Check learning, retention, popularity and conversion separately.
+
 ## Dashboard
 
 **Overview** shows how many visitors are active, when they will make decisions, and how quickly the API responds.
@@ -246,8 +333,8 @@ a deadline across restarts until reconciliation or reset.
 | Scenario | What to explore |
 | --- | --- |
 | [TransJakarta](examples/transjakarta/entropy.yaml) | Commuters, students, and overnight riders |
-| [Shop](examples/shop/entropy.yaml) | Product discovery, authentication, and checkout |
-| [Reading](examples/reading/entropy.yaml) | Remembering articles across visits |
+| [Shop](examples/shop/entropy.yaml) | Ranked product preferences, authentication and checkout |
+| [Reading](examples/reading/entropy.yaml) | Response-based pauses and memory across visits |
 | [Report](examples/report/entropy.yaml) | Loading independent panels in parallel |
 | [Sequence](examples/sequence/entropy.yaml) | Chaining and repeating requests |
 | [Daily routines](examples/time/entropy.yaml) | How schedules affect activity |

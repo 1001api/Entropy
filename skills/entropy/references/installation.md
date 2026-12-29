@@ -2,6 +2,7 @@
 
 Installing the skill supplies instructions and an example. Check `entropy --help`
 for `init`, `validate`, `dry-run` and `run` before reusing an existing binary.
+For optional calibration, also check `entropy calibrate --help`.
 
 For a source build, use an existing Entropy checkout or clone into a new
 directory outside the application. Use the same revision as the skill when

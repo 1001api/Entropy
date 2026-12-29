@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -99,6 +100,38 @@ func preview(out io.Writer, c *config.Config) error {
 		a := c.Auth[name]
 		fmt.Fprintf(w, "auth.%s %s", name, a.Method)
 		inputs(a, false)
+	}
+	return w.Flush()
+}
+
+func calibrate(out io.Writer, c *config.Config, path string) error {
+	train, validation, err := config.ReadObservations(path)
+	if err != nil {
+		return err
+	}
+	current := *c.Model()
+	fit := train.Fit()
+	before, after := validation.TimingError(current), validation.TimingError(fit)
+	w := bufio.NewWriter(out)
+	fmt.Fprintf(w, "# Validation mean absolute log error for p50 and p95: %.6g -> %.6g\n", before, after)
+	timing := after < before
+	leave := false
+	if r := validation.LeaveRate; r != nil {
+		baseline := math.Abs(current.LeaveOdds/(1+current.LeaveOdds) - *r)
+		candidate := math.Abs(*train.LeaveRate - *r)
+		fmt.Fprintf(w, "# Validation absolute leave rate error: %.6g -> %.6g\n", baseline, candidate)
+		leave = candidate < baseline
+	}
+	if timing || leave {
+		fmt.Fprintln(w, "simulation:\n  behavior:")
+		if timing {
+			fmt.Fprintf(w, "    think_median: %s\n    think_spread: %g\n", fit.ThinkMedian, fit.ThinkSpread)
+		}
+		if leave {
+			fmt.Fprintf(w, "    leave_odds: %g\n", fit.LeaveOdds)
+		}
+	} else {
+		fmt.Fprintln(w, "# No improvement on validation data. Keep current settings.")
 	}
 	return w.Flush()
 }

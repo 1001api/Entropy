@@ -70,3 +70,46 @@ func TestShopPreview(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func TestCalibrate(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := writeStarter("entropy.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := load("entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	run := func(stats string) error {
+		buf.Reset()
+		if err := os.WriteFile("stats.yaml", []byte(stats), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return calibrate(&buf, c, "stats.yaml")
+	}
+	train := "training: {p50: 5s, p95: 10s, leave_rate: 0.2}\n"
+	if err := run(train + "validation: {p50: 5s, p95: 10s, leave_rate: 0.21}"); err != nil || !strings.Contains(buf.String(), "think_median: 5s") || !strings.Contains(buf.String(), "think_spread: 0.4214") || !strings.Contains(buf.String(), "leave_odds: 0.25") {
+		t.Fatal(err, buf.String())
+	}
+	if err := execute(t.Context(), []string{"calibrate", "--stats", "stats.yaml"}); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile("entropy.yaml"); err != nil || string(data) != starter {
+		t.Fatal("modified scenario", err)
+	}
+	if err := run(train + "validation: {p50: 3s, p95: 9500ms, leave_rate: 0.05}"); err != nil || strings.Contains(buf.String(), "behavior:") {
+		t.Fatal(err, buf.String())
+	}
+	if err := run(train + "validation: {p50: 5s, p95: 10s, leave_rate: 0.05}"); err != nil || !strings.Contains(buf.String(), "think_median:") || strings.Contains(buf.String(), "leave_odds:") {
+		t.Fatal(err, buf.String())
+	}
+	if err := run("training: {p50: 5s, p95: 10s}\nvalidation: {p50: 5s, p95: 10s}"); err != nil || !strings.Contains(buf.String(), "think_median:") || strings.Contains(buf.String(), "leave_odds:") {
+		t.Fatal(err, buf.String())
+	}
+	for _, s := range []string{train, train + "validation: {p50: 1s, p95: 2s}", train + "validation: {p50: 5s, p95: 1s, leave_rate: 0.5}", train + "validation: {p50: 5s, p95: 10s, leave_rate: .nan}"} {
+		if run(s) == nil {
+			t.Error(s)
+		}
+	}
+}

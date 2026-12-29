@@ -33,6 +33,10 @@ directly, so model API calls behind the UI.
   dependent requests, parallel reads and outcomes. Trace each required value
   back to a producer, including after session state is cleared.
 
+If the user has anonymized summaries from separate periods, see
+[optional calibration](references/behavior.md#optional-calibration) to fit
+pause timing and departure odds. Keep assumptions explicit when data is absent.
+
 ## Check and hand off
 
 From the application directory, substitute the actual CLI and scenario paths.

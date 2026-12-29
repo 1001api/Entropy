@@ -183,3 +183,23 @@ func TestVisitSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestBehavior(t *testing.T) {
+	load := func(model, timing string) (*Config, error) {
+		return loadText(t, prefix+"simulation: {behavior: {"+model+"}}\n"+strings.Replace(inline, "method:", "think_time: {"+timing+"}, method:", 1))
+	}
+	c, err := load("learning_rate: 0, think_spread: 0", "median: 1s, spread: 0, from: $.duration, multiplier: 0.8, cap: 10m")
+	if err != nil || c.Model().LearningRate != 0 || c.Model().ThinkSpread != 0 || c.Model().HabitRate != .2 || *c.Actions["p.list"].ThinkTime.Spread != 0 {
+		t.Fatal(c, err)
+	}
+	for _, model := range []string{"think_median: 0s", "think_spread: .nan", "learning_rate: 2", "habit_rate: -1", "fatigue_half_life: 0s", "leave_odds: .inf", "zipf_exponent: 1", "unknown: 1"} {
+		if _, err := load(model, "median: 1s"); err == nil {
+			t.Error(model)
+		}
+	}
+	for _, timing := range []string{"", "median: 61s", "spread: -1", "from: $.duration", "multiplier: 1", "from: $.a[*], multiplier: 1, cap: 1m", "from: $.x, multiplier: .inf, cap: 1m", "from: $.x, multiplier: 1, cap: 25h"} {
+		if _, err := load("", timing); err == nil {
+			t.Error(timing)
+		}
+	}
+}

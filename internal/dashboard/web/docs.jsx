@@ -57,7 +57,7 @@ const topics = {
         <li><b>Modifiers</b> multiply together when their conditions match. A matching <b>goal</b> triples the score.</li>
       </ul>
       <h2>How visitors learn</h2>
-      <p>Each action category starts with an expected reward Q of zero. After a completed action, move Q 30% toward +1 for success or −1 for failure, including a scenario rejection. A sequence or parallel page counts once. Authentication requests do not count.</p>
+      <p>Each action category starts with an expected reward Q of zero. By default, each completed action moves Q 30% toward +1 for success or −1 for failure, including a scenario rejection. A sequence or parallel page counts once. Authentication requests do not count.</p>
       <blockquote>New Q = Q + 0.3 × (outcome reward − Q)</blockquote>
       <p>The first failure gives Q = −0.3. Every action in that category now carries about 0.741 times its previous weight, all else equal. If all options share a category, their relative chances stay the same. Learning persists between visits. Inspect the multipliers in <a href="#users">People</a>.</p>
       <h2>Why visitors leave</h2>
@@ -70,11 +70,11 @@ const topics = {
       <blockquote>Slow threshold = (1 + 5 × patience) seconds</blockquote>
       <blockquote>Frustration added = 0.2 × ln(1 + response time / slow threshold)</blockquote>
       <p>A failed action also adds 0.6 − 0.4 × patience. At patience 0.5, an immediate failure adds 0.4 frustration. A 3.5-second success adds about 0.139.</p>
-      <p>Between decisions, frustration halves every 5 simulated minutes and fatigue halves every 15. This continues between visits. Waking preserves the remaining values.</p>
+      <p>With the default half-lives, frustration halves every 5 simulated minutes and fatigue halves every 15. This continues between visits. Waking preserves the remaining values.</p>
       <Fatigue />
       <h2>Time before the next choice</h2>
       <blockquote>Base delay = 3 × exp(0.7Z) × (1.5 − impulsiveness) × (2 − attention) seconds</blockquote>
-      <p>Z is a standard normal draw. Omitted attention uses 1. The base delay is bounded between 0.25 and 60 seconds. A successful consumption action with a positive <code>words</code> metric adds 0.192 seconds per word, up to 30 minutes. A slow or failed action adds 10 seconds times the updated frustration. Error policies can add more time or end the visit.</p>
+      <p>Z is a standard normal draw. Omitted attention uses 1. The base delay is bounded between 0.25 and 60 seconds. Use <code>simulation.behavior</code> to change the defaults shown here. An action can override its base delay and add a capped pause from a successful response with <code>think_time</code>. Metrics alone have no timing effects. A slow or failed action adds 10 seconds times the updated frustration. Error policies can add more time or end the visit.</p>
       <p>A successful step continuing a sequence skips this update. Inspect fatigue and frustration in <a href="#users">People</a>.</p>
     </>,
     'Time and scheduling': <>
@@ -93,7 +93,7 @@ const topics = {
       <blockquote>Visitor ID ≤ cumulative share × population size</blockquote>
       <p>For 10 visitors and shares of 25% and 75%, the first cutoff is 2.5. IDs 1 and 2 get the first persona. IDs 3 through 10 get the second. Small populations can miss a low-share persona entirely.</p>
       <Population />
-      <p>Habit shortens the wait and halves every seven simulated days. Explicit intervals retain their 50–150% range before sleep and routine adjustments. With persona churn enabled, a visitor can permanently leave. Churned visitors have no deadline, even after restarting.</p>
+      <p>Habit shortens the wait and by default halves every seven simulated days. Explicit intervals retain their 50–150% range before sleep and routine adjustments. With persona churn enabled, a visitor can permanently leave. Churned visitors have no deadline, even after restarting.</p>
       <h2>What the seed controls</h2>
       <p>Entropy combines the seed and visitor ID with bitwise XOR. Default wake hours are drawn from 6 through 9 and bed hours from 21 through 23. Default traits are independent Beta(2, 2) draws between 0 and 1. Values near 0.5 are more common than extremes. Persona settings override hours and set exact trait values.</p>
       <p>Existing visitors retain their traits. Compare new visitors in <a href="#users">People</a>. The seed alone cannot reproduce response times, backend state or generated passwords.</p>
@@ -162,6 +162,30 @@ python3 -m http.server 18080 --bind 127.0.0.1 --directory "$target"`}</pre>
       <h2>Review and apply</h2>
       <p>Validate the draft and compare the proposed YAML with the saved file. Saving validates again and keeps the previous file with a .bak suffix. If another editor changed it, copy your edits before reloading. Reload discards the draft.</p>
       <p>Choose Restart or Stop then Start to apply changes. Existing visitors keep their identities and traits. Use a separate world for a new target to avoid sending stored credentials to it.</p>
+    </>,
+    'Configure visitor behavior': <>
+      <p>Edit the scenario YAML directly. Under <code>simulation.behavior</code>, set only the defaults you want to change. This example doubles the median pause and halves the learning rate.</p>
+      <pre>{`simulation:
+  behavior:
+    think_median: 6s
+    learning_rate: 0.15`}</pre>
+      <p>Find the full set of defaults in the <a href="#docs/yaml-reference">YAML reference</a>. The worked examples in Math of Entropy use the built-in values.</p>
+      <h2>Use a response to set a pause</h2>
+      <pre>{`inspect:
+  method: GET
+  path: /preview
+  think_time:
+    median: 2s
+    spread: 0
+    from: $.data.duration_seconds
+    multiplier: 0.8
+    cap: 10m`}</pre>
+      <p>For a visitor with impulsiveness 0.5 and attention 1, the base pause is 2 seconds. A fast successful response with <code>data.duration_seconds</code> equal to 100 adds 80 simulated seconds. At 10× speed, the total pause takes 8.2 wall seconds before scheduling lag, assuming enough visit budget and no Retry-After.</p>
+      <p>Use either base override independently. Supply <code>from</code>, <code>multiplier</code> and <code>cap</code> together for extra time. Only the extra pause is capped. A missing, nonnumeric or nonpositive value adds nothing. A sequence uses the final response. A parallel group only supports base overrides.</p>
+      <h2>Update existing scenarios</h2>
+      <p>Metrics only count observations. To preserve the former delay for a <code>words</code> metric, add the following to the parent action, adjusting the path to match your response.</p>
+      <pre>think_time: {'{from: $.words, multiplier: 0.192, cap: 30m}'}</pre>
+      <p>Validate your YAML and restart to apply changes. If you have observations from two periods, see <a href="#docs/cli-reference">offline calibration</a> for fitting base pauses and departure odds.</p>
     </>,
     'Requests and memory': <>
       <p>Use a single method and path for one API call. Group independent reads with <code>parallel</code>. Use <code>steps</code> when a request needs an earlier response, and <code>repeat</code> for a fixed number of executions.</p>

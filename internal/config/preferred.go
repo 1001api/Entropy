@@ -9,11 +9,11 @@ import (
 )
 
 // Preferred samples a nonempty ranked list without scanning it or storing per-item weights.
-func Preferred[T any](r *rand.Rand, seed int64, rows []T) T {
+func Preferred[T any](r *rand.Rand, seed int64, exponent float64, rows []T) T {
 	if len(rows) == 1 {
 		return rows[0]
 	}
-	ranks := rand.NewZipf(r, 1.15, 2, uint64(len(rows)-1))
+	ranks := rand.NewZipf(r, exponent, 2, uint64(len(rows)-1))
 	for {
 		i := ranks.Uint64()
 		row := rows[i]

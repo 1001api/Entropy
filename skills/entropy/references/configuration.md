@@ -13,6 +13,7 @@ and account files outside version control.
 | `population.accounts` | Optional path to disposable accounts. See [workflows](workflows.md). |
 | `simulation.timezone` | IANA zone, default `UTC`. |
 | `simulation.time_scale` | Positive simulated seconds per wall second, default 1. |
+| `simulation.behavior` | Optional defaults for timing, departures, recovery, learning, habit and popularity. See [behavior](behavior.md#model-time). |
 | `simulation.periods` | Named time windows available to decision rules. |
 | `features` | Required mapping. Each feature contains `actions` or points to a file whose root contains `actions`. |
 | `auth` | Optional single requests named `register`, `login` or `refresh`. |
@@ -25,6 +26,9 @@ For a single request set an uppercase `method` and a `path` beginning with
 one slash. Supported methods are GET, HEAD, POST, PUT, PATCH, DELETE and
 OPTIONS. Add `headers` and `body` to match the contract. For composite actions
 use [steps or parallel](workflows.md).
+
+Set `think_time` on a parent action to override timing or add a pause from a
+numeric response field. Recording a metric alone never changes the pause.
 
 For less common fields, check Help → Docs → YAML in the matching dashboard
 or the checkout's `internal/config/load.go`. Unknown fields fail validation.

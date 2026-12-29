@@ -38,10 +38,22 @@ const yaml = {
     'population.personas': 'Ordered list of persona definitions. Without overrides, new visitors draw random traits.',
     'simulation.timezone': 'Location name, default UTC. Controls simulated dates, routine windows and daily limits.',
     'simulation.time_scale': 'Positive number, default 1. A value of 10 advances the clock by ten simulated seconds per wall second.',
+    'simulation.behavior': 'Optional scenario defaults. Individual actions can override pause settings with think_time.',
     'simulation.periods': 'List of named windows for time.periods conditions. Overlapping windows with the same name combine.',
     features: 'Required nonempty mapping. Each feature name points to a YAML file or an inline object containing an actions mapping. Each mapping needs at least one named action.',
     datasets: 'Map dataset names to files. Datasets and accounts accept CSV with unique nonblank headings or JSON and YAML lists of records. CSV fields remain strings.',
     auth: 'Map register, login and refresh to individual unprotected requests as needed. No steps, parallel groups or repeat here.',
+  },
+  'simulation.behavior': {
+    think_median: 'Base median from 250ms to 1m. Default 3s.',
+    think_spread: 'Log standard deviation from 0 to 5. Default 0.7.',
+    leave_odds: 'Nonnegative base departure odds. Default 0.05.',
+    fatigue_half_life: 'Positive simulated duration. Default 15m.',
+    frustration_half_life: 'Positive simulated duration. Default 5m.',
+    learning_rate: 'Fraction of the category reward gap closed per action, 0 to 1. Default 0.3.',
+    habit_rate: 'Fraction of remaining habit gained per visit, 0 to 1. Default 0.2.',
+    habit_half_life: 'Positive simulated duration. Default 168h.',
+    zipf_exponent: 'Popularity exponent for .preferred, 1.01 to 5. Default 1.15.',
   },
   'population.personas[]': {
     name: 'Nonempty string. Use distinct names for personas with routines.',
@@ -72,6 +84,11 @@ const yaml = {
     'modifiers[].when': 'Condition map. Each matching modifier applies. Omission matches unconditionally.',
     'modifiers[].multiply': 'Finite nonnegative number. Specify it explicitly because omission gives zero.',
     repeatable: 'Boolean. False forbids immediate repeats, true skips the repeat penalty. Omission uses consistency and category.',
+    'think_time.median': 'Override the scenario median on the parent action, 250ms to 1m.',
+    'think_time.spread': 'Override log standard deviation, 0 to 5.',
+    'think_time.from': 'Single numeric path such as $.duration in the final successful response. Missing, nonnumeric or nonpositive values add nothing. Unavailable for parallel endings.',
+    'think_time.multiplier': 'Positive simulated seconds per unit. Required with from.',
+    'think_time.cap': 'Positive limit up to 24h on the extra pause. Required with from.',
     cooldown: 'Minimum simulated duration after an attempt. Default 0. Examples include 30s, 5m and 1h30m.',
     once: 'Use day for one attempt per local simulated day or lifetime for one per visitor. Omit for neither. Failures count.',
     auth: 'Boolean, default false. True routes the selected action through authentication when required.',
@@ -226,6 +243,13 @@ export function CLIReference() {
 entropy validate --config hello.yaml
 entropy dry-run --config hello.yaml`}</pre>
     <p>All commands accept <code>--config</code>, defaulting to entropy.yaml. Init creates a starter without overwriting an existing file. Validate checks YAML and data files. Dry-run previews weights and inputs for a fresh visitor. Neither check opens a world or sends traffic.</p>
+    <h2>Calibrate optional defaults offline</h2>
+    <pre>entropy calibrate --config hello.yaml --stats ../stats.yaml</pre>
+    <pre>{`training: {p50: 5s, p95: 12s, leave_rate: 0.1}
+validation: {p50: 5.1s, p95: 13s, leave_rate: 0.11}`}</pre>
+    <p>Use anonymized summaries from separate training and validation periods. Measure pauses after responses with impulsiveness 0.5 and attention 1. Exclude latency, action overrides, added delays and truncated pauses. Use <code>250ms &lt; p50 ≤ p95 &lt; 1m</code>.</p>
+    <p>Omit <code>leave_rate</code> in both periods unless you know the fraction of eligible decisions that ended in voluntary exits with engagement 0.5, attention 1 and zero fatigue and frustration. Use a value from 0 up to but excluding 1.</p>
+    <p>Entropy checks the fitted pause quantiles and departure probability separately against the validation period. Lower errors are better. Merge only the suggested keys into the existing <a href="#docs/configure-visitor-behavior">simulation.behavior</a> section. The command sends no traffic and changes no files.</p>
     <h2>Run a world</h2>
     <pre>entropy run --config hello.yaml --world demo --ephemeral</pre>
     <p>The default world name is default. The optional <code>--ephemeral</code> flag removes the temporary world when the server exits. A positive <code>--duration</code> such as 5m starts traffic immediately and limits the entire process in wall time, including pauses.</p>

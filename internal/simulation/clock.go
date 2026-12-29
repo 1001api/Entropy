@@ -97,7 +97,7 @@ func (u *User) nextVisit(c *config.Config, first bool, now time.Time) time.Durat
 					return 0
 				}
 			}
-			u.Habit += .2 * (1 - u.Habit)
+			u.Habit += float32(c.Model().HabitRate) * (1 - u.Habit)
 		}
 		if interval == 0 {
 			// Weibull shape 0.8, with a shorter scale for habitual visitors.

@@ -112,7 +112,11 @@ func lookup(ref string, vars map[string]any, probe bool) (any, error) {
 					if !ok || r == nil {
 						return nil, ErrMissing
 					}
-					x = Preferred(r, seed, v)
+					model, ok := vars["behavior"].(*Behavior)
+					if !ok {
+						model = &defaults
+					}
+					x = Preferred(r, seed, model.ZipfExponent, v)
 					continue
 				}
 				i := 0

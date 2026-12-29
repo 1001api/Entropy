@@ -38,7 +38,7 @@ test('the six worked examples agree with the documented inputs', () => {
 
 test('reference includes nested YAML keys and every simulation control', () => {
   const yaml = render('docs/yaml-reference')
-  for (const key of ['return_interval', 'modifiers[].multiply', 'append.KEY.limit', 'metrics.NAME.add']) {
+  for (const key of ['think_time.from', 'think_median', 'zipf_exponent', 'return_interval', 'modifiers[].multiply', 'append.KEY.limit', 'metrics.NAME.add']) {
     assert.ok(yaml.includes(key), key)
   }
   const api = render('docs/api-reference')

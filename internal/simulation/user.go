@@ -112,17 +112,20 @@ func (u *User) trait(name string) float64 {
 	return v
 }
 
-func (u *User) learn(category string, success bool) {
-	if u.Rewards == nil {
-		u.Rewards = make(map[string]float64)
-	}
+func (u *User) learn(category string, success bool, rate float64) {
 	target := -1.0
 	if success {
 		target = 1
 	}
 	u.Satisfaction += .1 * (float32(target) - u.Satisfaction)
+	if rate == 0 {
+		return
+	}
+	if u.Rewards == nil {
+		u.Rewards = make(map[string]float64)
+	}
 	q := u.Rewards[category]
-	u.Rewards[category] = q + .3*(target-q)
+	u.Rewards[category] = q + rate*(target-q)
 }
 
 func (u *User) Leave() {

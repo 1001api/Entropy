@@ -34,10 +34,21 @@ Remaining visitors use generated defaults. Small groups may get no visitors.
 
 ## Model time
 
-Thinking pauses vary even for identical actions. For reading, use category
-`consumption` with `metrics: {words: {add: $.words}}` on success. Each positive
-word count adds 0.192 simulated seconds per word, up to 30 minutes. Use another
-metric name to record counts without changing timing.
+The examples here use the defaults. Under `simulation.behavior`, tune
+`think_median: 3s` (250ms–1m), `think_spread: 0.7` (0–5), nonnegative
+`leave_odds: 0.05`, positive `fatigue_half_life: 15m`,
+`frustration_half_life: 5m`, `habit_half_life: 168h`, rates
+`learning_rate: 0.3` and `habit_rate: 0.2` (0–1), and
+`zipf_exponent: 1.15` (1.01–5) for ranked preferences.
+
+Override either base parameter on an action with
+`think_time: {median: 2s, spread: 0.4}`. For response-dependent pauses,
+add `from: $.duration_seconds`, `multiplier: 0.8` and `cap: 10m` inside
+`think_time`. A successful final response adds the positive numeric value
+times the multiplier in simulated seconds, bounded by the cap (up to 24h).
+Missing and nonnumeric fields add nothing. Keep timing on the parent.
+Parallel groups have no single response for `from`. Metrics alone never
+change timing.
 
 Set local time before choosing schedules. A persona's `awake: [16, 3]` crosses
 midnight. Use two distinct integer hours from 0 through 23. Spread first
@@ -67,3 +78,22 @@ For a commute, add a persona `routine` entry with `name: commute`,
 define a window under `simulation.periods` and match `time.periods.peak`
 against true for a window named `peak`. Increasing time scale can concentrate
 traffic. Start at 1 and check observed request rates before increasing it.
+
+## Optional calibration
+
+Only with anonymized neutral observations from separate periods, run
+`entropy calibrate --config entropy.yaml --stats ../stats.yaml`.
+Use aggregate YAML like the following illustrative data.
+
+```yaml
+training: {p50: 5s, p95: 12s, leave_rate: 0.1}
+validation: {p50: 5.1s, p95: 13s, leave_rate: 0.11}
+```
+
+Supply base pauses (250ms < p50 ≤ p95 < 1m) without latency, response
+adjustments, trait effects or forced interruptions. Omit both leave rates
+unless voluntary exits per free decision are known for neutral visitors
+(engagement 0.5, attention 1, zero fatigue and frustration). Rates must
+be fractions below 1. The command prints improved timing or departure
+defaults based on validation errors. Merge suggested keys into the existing
+`simulation.behavior` and validate. It sends no traffic and writes no files.

@@ -46,20 +46,54 @@ func TestReading(t *testing.T) {
 }
 
 func TestThinkTime(t *testing.T) {
-	if thinkTime(-100, .5, 1, -1) != 250*time.Millisecond || thinkTime(100, .5, 1, 0) != time.Minute || thinkTime(0, .5, 1, 1e300) != 30*time.Minute+3*time.Second {
+	b := (&config.Config{}).Model()
+	if thinkTime(-100, .5, 1, b, nil) != 250*time.Millisecond || thinkTime(100, .5, 1, b, nil) != time.Minute {
 		t.Fatal("delay bounds")
 	}
-	if thinkTime(0, .5, 1, 1000) != 195*time.Second || thinkTime(0, 0, .5, 0) != 6750*time.Millisecond {
-		t.Fatal("reading or attention adjustment")
+	if thinkTime(0, 0, .5, b, nil) != 6750*time.Millisecond {
+		t.Fatal("attention adjustment")
 	}
 	r := rand.New(rand.NewSource(94))
 	samples := make([]time.Duration, 10000)
 	for i := range samples {
-		samples[i] = thinkTime(r.NormFloat64(), .5, 1, 0)
+		samples[i] = thinkTime(r.NormFloat64(), .5, 1, b, nil)
 	}
 	slices.Sort(samples)
 	median, p95 := samples[4999], samples[9499]
 	if median < 2900*time.Millisecond || median > 3100*time.Millisecond || p95 < 9*time.Second || p95 > 10*time.Second {
 		t.Fatal(median, p95)
+	}
+}
+
+func TestResponseTimingIsExplicit(t *testing.T) {
+	c, err := config.Load("../../examples/reading/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Behavior.ThinkMedian = 4 * time.Second
+	c.Behavior.ThinkSpread = 0
+	c.Behavior.LearningRate = .7
+	a := c.Actions["articles.read"]
+	a.Path = "/"
+	a.Outcomes = map[string]config.Outcome{"success": {Metrics: map[string]map[string]any{"words": {"add": "$.words"}}}}
+	a.ThinkTime = nil
+	run := func(body string, want time.Duration) {
+		t.Helper()
+		c.Actions["articles.read"] = a
+		u, _ := NewUser(c, 1, 94)
+		u.Vars["traits"].(map[string]any)["impulsiveness"] = .5
+		client := &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) { return response(200, body), nil })}
+		result, err := Step(t.Context(), c, &u, "articles.read", client)
+		if err != nil || !result.Success || result.Delay != want || result.Metrics["words"] != 1000 || u.Rewards[a.Category] != .7 {
+			t.Fatal(result, err)
+		}
+	}
+	run(`{"words":1000}`, 4*time.Second)
+	a.Category = "general"
+	a.ThinkTime = &config.ThinkTime{Median: new(2 * time.Second), From: "$.data.seconds", Multiplier: .5, Cap: time.Minute}
+	run(`{"words":1000,"data":{"seconds":10}}`, 7*time.Second)
+	run(`{"words":1000,"data":{"seconds":1e300}}`, 62*time.Second)
+	for _, body := range []string{`{"words":1000}`, `{"words":1000,"data":{"seconds":"x"}}`, `{"words":1000,"data":{"seconds":-2}}`} {
+		run(body, 2*time.Second)
 	}
 }

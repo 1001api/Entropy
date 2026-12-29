@@ -145,7 +145,7 @@ func TestConditionalShares(t *testing.T) {
 	}
 	u.Goal = ""
 	// A shared positive reward must also cancel when raw scores are near MaxFloat64.
-	u.learn("consumption", true)
+	u.learn("consumption", true, .3)
 	var chosen, stayed int
 	for range 3000 {
 		switch name := Choose(c, &u, now); name {
@@ -177,7 +177,7 @@ func TestCategoryUtility(t *testing.T) {
 	u.Active = true
 	u.Goal = "menu.a"
 	u.Blocked["menu.d"] = true
-	u.learn("consumption", false)
+	u.learn("consumption", false, .3)
 	info := u.Explain(c, now)
 	w := info["weights"].(map[string]float64)
 	if math.Abs(w["menu.a"]/w["menu.b"]-3) > 1e-12 || math.Abs(w["menu.b"]/w["menu.c"]-math.Exp(-.3)) > 1e-12 || w["menu.d"] != 0 || info["rewards"].(map[string]float64)["consumption"] != -.3 {
@@ -194,7 +194,7 @@ func TestCategoryUtility(t *testing.T) {
 	}
 	for _, success := range []bool{false, true} {
 		for range 100 {
-			u.learn("consumption", success)
+			u.learn("consumption", success, .3)
 		}
 		q := u.Rewards["consumption"]
 		if math.Abs(q) > 1 || math.Abs(q) < .999 || (q > 0) != success {
