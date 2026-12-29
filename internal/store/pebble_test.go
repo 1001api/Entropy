@@ -49,6 +49,7 @@ func TestLocalResume(t *testing.T) {
 	prepare()
 	visitor.User.Active = true
 	visitor.User.LastStep = noon
+	visitor.User.Rewards = map[string]float64{"transaction": -.3}
 	visitor.Generation++
 	check(db.Save(LocalResult{User: visitor, Event: metrics.Event{UserID: 1, Generation: 1, Action: "wake", Wall: now, Virtual: noon}}))
 	step := Step{User: visitor.User, Event: metrics.Event{UserID: 1, Action: "shop.buy", Generation: 2}}
@@ -58,6 +59,9 @@ func TestLocalResume(t *testing.T) {
 	defer db.Close()
 	c.Size = 1
 	prepare()
+	if visitor.User.Rewards["transaction"] != -.3 {
+		t.Fatal("lost category reward on resume")
+	}
 	if intent == nil || !intent.Matches(c, "shop.buy") || intent.Key != step.User.IdempotencyKey || db.OpenSessions.Load() != 1 {
 		t.Fatal("missing replay key or session")
 	}
@@ -85,7 +89,7 @@ func TestLocalResume(t *testing.T) {
 	check(db.Reconcile(t.Context()))
 	u, err := db.User(1)
 	check(err)
-	if u.Session != 0 || u.User.Active || len(u.User.Blocked) > 0 {
+	if u.Session != 0 || u.User.Active || len(u.User.Blocked) > 0 || len(u.User.Rewards) > 0 {
 		t.Fatal("incomplete reset")
 	}
 	check(db.Prune(t.Context(), now.Add(7*time.Hour)))

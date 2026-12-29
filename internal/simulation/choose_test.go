@@ -144,6 +144,8 @@ func TestConditionalShares(t *testing.T) {
 		}
 	}
 	u.Goal = ""
+	// A shared positive reward must also cancel when raw scores are near MaxFloat64.
+	u.learn("consumption", true)
 	var chosen, stayed int
 	for range 3000 {
 		switch name := Choose(c, &u, now); name {
@@ -159,5 +161,44 @@ func TestConditionalShares(t *testing.T) {
 	}
 	if stayed == 0 || math.Abs(float64(chosen)/float64(stayed)-.25) > .03 {
 		t.Fatal(chosen, stayed)
+	}
+}
+
+func TestCategoryUtility(t *testing.T) {
+	c := visitMenu(t, 4)
+	a := c.Actions["menu.c"]
+	a.Category = "general"
+	c.Actions["menu.c"] = a
+	u, err := NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	u.Active = true
+	u.Goal = "menu.a"
+	u.Blocked["menu.d"] = true
+	u.learn("consumption", false)
+	info := u.Explain(c, now)
+	w := info["weights"].(map[string]float64)
+	if math.Abs(w["menu.a"]/w["menu.b"]-3) > 1e-12 || math.Abs(w["menu.b"]/w["menu.c"]-math.Exp(-.3)) > 1e-12 || w["menu.d"] != 0 || info["rewards"].(map[string]float64)["consumption"] != -.3 {
+		t.Fatal(info)
+	}
+	var chosen int
+	for range 3000 {
+		if Choose(c, &u, now) == "menu.a" {
+			chosen++
+		}
+	}
+	if math.Abs(float64(chosen)/3000-w["menu.a"]) > .03 {
+		t.Fatal(chosen, w)
+	}
+	for _, success := range []bool{false, true} {
+		for range 100 {
+			u.learn("consumption", success)
+		}
+		q := u.Rewards["consumption"]
+		if math.Abs(q) > 1 || math.Abs(q) < .999 || (q > 0) != success {
+			t.Fatal(q)
+		}
 	}
 }

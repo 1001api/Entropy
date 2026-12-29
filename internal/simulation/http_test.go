@@ -166,3 +166,25 @@ func TestLatencyFeedback(t *testing.T) {
 		}
 	})
 }
+
+func TestRejectedGoal(t *testing.T) {
+	c := visitMenu(t, 1)
+	a := c.Actions["menu.a"]
+	a.Outcomes = map[string]config.Outcome{"empty": {Status: 200}}
+	c.Actions["menu.a"] = a
+	u, err := NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Goal = "menu.a"
+	client := &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) { return response(200, "{}"), nil })}
+	r, err := Step(t.Context(), c, &u, "menu.a", client)
+	if err != nil || !r.Rejected || u.Goal != "menu.a" || u.Rewards["consumption"] != -.3 {
+		t.Fatal(r, err, u.Goal, u.Rewards)
+	}
+	delete(a.Outcomes, "empty")
+	r, err = Step(t.Context(), c, &u, "menu.a", client)
+	if err != nil || !r.Success || u.Goal != "" || math.Abs(u.Rewards["consumption"]-.09) > 1e-12 {
+		t.Fatal(r, err, u.Goal, u.Rewards)
+	}
+}

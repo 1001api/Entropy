@@ -14,7 +14,7 @@ func TestAuthDecision(t *testing.T) {
 	}
 	c := &config.Config{BaseURL: "http://localhost", Zone: time.UTC, Imported: []map[string]any{{"email": "imported"}}, Auth: map[string]config.Action{
 		"login": {Method: "POST", Path: "/login"}, "refresh": {Method: "POST", Path: "/refresh"}, "register": {Method: "POST", Path: "/register"}},
-		Actions: map[string]config.Action{"x.buy": {Auth: true, Weight: 100, Method: "GET", Path: "/buy"}}}
+		Actions: map[string]config.Action{"x.buy": {Category: "transaction", Auth: true, Weight: 100, Method: "GET", Path: "/buy"}}}
 	a, _ := NewUser(c, 1, 9)
 	b, _ := NewUser(c, 2, 9)
 	if !a.Registered || b.Registered {
@@ -54,6 +54,9 @@ func TestAuthDecision(t *testing.T) {
 		}
 	}
 	Step(context.Background(), c, &b, "register", client)
+	if len(a.Rewards) != 0 || len(b.Rewards) != 0 {
+		t.Fatal(a.Rewards, b.Rewards)
+	}
 	if calls != 4 || !b.Registered {
 		t.Fatal(calls)
 	}

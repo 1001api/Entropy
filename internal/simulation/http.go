@@ -316,6 +316,11 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 		result.Delay = 0
 		return result, nil
 	}
+	// Auth requests and a pending authentication retry have no final action outcome.
+	category := c.Actions[name].Category
+	if category != "" && u.Pending != name {
+		u.learn(category, result.Success)
+	}
 	if result.Success && name == u.Goal {
 		u.Goal = ""
 	}
@@ -327,7 +332,7 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 		attention = *v
 	}
 	var words float64
-	if result.Success && c.Actions[name].Category == "consumption" {
+	if result.Success && category == "consumption" {
 		words = result.Metrics["words"]
 	}
 	result.Delay = thinkTime(u.rng().NormFloat64(), u.trait("impulsiveness"), attention, words)

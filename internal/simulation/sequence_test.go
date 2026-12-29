@@ -31,6 +31,9 @@ func TestSequencePartialFailure(t *testing.T) {
 		}
 		Step(t.Context(), c, &u, name, client)
 	}
+	if u.Rewards["general"] != -.3 {
+		t.Fatal(u.Rewards)
+	}
 	if calls != 2 || !u.Blocked["reports.publish"] || u.Sequence != nil || Choose(c, &u, now) != "leave" {
 		t.Fatal("partial write was not blocked")
 	}
@@ -38,7 +41,7 @@ func TestSequencePartialFailure(t *testing.T) {
 
 func TestStandaloneRepeat(t *testing.T) {
 	n := 3
-	c := &config.Config{Zone: time.UTC, BaseURL: "http://localhost", Actions: map[string]config.Action{"feed.read": {Method: "GET", Path: "/feed", Repeat: &n, Weight: 1, Once: "day"}}}
+	c := &config.Config{Zone: time.UTC, BaseURL: "http://localhost", Actions: map[string]config.Action{"feed.read": {Method: "GET", Path: "/feed", Category: "consumption", Repeat: &n, Weight: 1, Once: "day"}}}
 	u, _ := NewUser(c, 1, 42)
 	u.Active = true
 	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
@@ -52,6 +55,9 @@ func TestStandaloneRepeat(t *testing.T) {
 		if !res.Success {
 			t.Fatal(res)
 		}
+	}
+	if u.Rewards["consumption"] != .3 {
+		t.Fatal(u.Rewards)
 	}
 	if u.Sequence != nil || Choose(c, &u, now) != "leave" {
 		t.Fatal("repeat continued past limit")

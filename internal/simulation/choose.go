@@ -45,6 +45,10 @@ var affinity = map[string]string{"discovery": "curiosity", "consumption": "engag
 
 // Score returns the relative action weight for an awake visitor before onboarding.
 func Score(a config.Action, u *User, name string, now time.Time, vars map[string]any) float64 {
+	return u.adjust(baseScore(a, u, name, now, vars), a.Category, name)
+}
+
+func baseScore(a config.Action, u *User, name string, now time.Time, vars map[string]any) float64 {
 	if !eligible(a, u, name, now, vars) {
 		return 0
 	}
@@ -76,27 +80,34 @@ func Score(a config.Action, u *User, name string, now time.Time, vars map[string
 			weight *= m.Multiply
 		}
 	}
+	return weight
+}
+
+// At temperature one, exp(log(weight) + Q) equals weight × exp(Q).
+func (u *User) adjust(weight float64, category, name string) float64 {
+	if q := u.Rewards[category]; q != 0 {
+		weight *= math.Exp(q)
+	}
 	if u.Goal == name {
 		weight *= 3
 	}
 	return weight
 }
 
-// At temperature one, exp(log(score) - log(peak)) is simply score / peak.
-// Scaling before summing keeps large positive scores from overflowing the draw.
+// Scale before applying goal and reward multipliers so large scores stay finite.
 func (u *User) choices(c *config.Config, now time.Time, vars map[string]any, weights []float64) ([]string, float64) {
 	names := slices.Sorted(maps.Keys(c.Actions))
 	var peak, total float64
 	for i, name := range names {
-		w := Score(c.Actions[name], u, name, now, vars)
+		w := baseScore(c.Actions[name], u, name, now, vars)
 		if w > 0 {
 			weights[i] = min(w, math.MaxFloat64)
 			peak = max(peak, weights[i])
 		}
 	}
 	if peak > 0 {
-		for i := range weights {
-			weights[i] /= peak
+		for i, name := range names {
+			weights[i] = u.adjust(weights[i]/peak, c.Actions[name].Category, name)
 			total += weights[i]
 		}
 	}
@@ -231,5 +242,5 @@ func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 		unavailable[name] = reason
 	}
 	weights["leave"] = 1 - stay
-	return map[string]any{"routine": routine.Name, "engagement": u.trait("engagement"), "fatigue": u.Fatigue, "frustration": u.Frustration, "goal": u.Goal, "weights": weights, "unavailable": unavailable}
+	return map[string]any{"routine": routine.Name, "engagement": u.trait("engagement"), "fatigue": u.Fatigue, "frustration": u.Frustration, "goal": u.Goal, "rewards": maps.Clone(u.Rewards), "weights": weights, "unavailable": unavailable}
 }

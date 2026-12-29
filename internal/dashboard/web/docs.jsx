@@ -49,16 +49,20 @@ const topics = {
       <blockquote>P(Read) = 1 / 1.05 × 0.30 / 0.40 ≈ 71.4%</blockquote>
       <h2>How Entropy scores an action</h2>
       <p>Blocks, once limits, cooldowns, forbidden repeats, unmet conditions and missing inputs can remove an action. For eligible actions Entropy calculates a relative score.</p>
-      <blockquote>S<sub>i</sub> = weight × max(0, affinity) × auth × history × modifiers × goal ÷ (1 + fatigue)</blockquote>
+      <blockquote>S<sub>i</sub> = weight × max(0, affinity) × auth × history × modifiers × goal × exp(Q) ÷ (1 + fatigue)</blockquote>
       <ul>
         <li><b>Affinity</b> defaults to 0.5 plus the category trait. Discovery uses curiosity, creation uses patience, social uses sociability, management uses consistency, transaction and destructive use impulsiveness, and general and consumption use engagement. Custom affinity replaces this with 1 + Σ coefficient × (trait − 0.5).</li>
         <li><b>Auth</b> is 0.75 for an unregistered visitor considering an authenticated action, otherwise 1.</li>
         <li><b>History</b> gives a new action 1 + curiosity. For immediate repeats with repeatable unspecified, multiply 0.5 + consistency by 0.9 for consumption, 0.05 for destructive or 0.5 otherwise. Other eligible cases use 1.</li>
         <li><b>Modifiers</b> multiply together when their conditions match. A matching <b>goal</b> triples the score.</li>
       </ul>
+      <h2>How visitors learn</h2>
+      <p>Each action category starts with an expected reward Q of zero. After a completed action, move Q 30% toward +1 for success or −1 for failure, including a scenario rejection. A sequence or parallel page counts once. Authentication requests do not count.</p>
+      <blockquote>New Q = Q + 0.3 × (outcome reward − Q)</blockquote>
+      <p>The first failure gives Q = −0.3. Every action in that category now carries about 0.741 times its previous weight, all else equal. If all options share a category, their relative chances stay the same. Learning persists between visits. Inspect the multipliers in <a href="#users">People</a>.</p>
       <h2>Why visitors leave</h2>
       <blockquote>L = (0.05 + frustration + fatigue) × (1.5 − engagement) ÷ attention</blockquote>
-      <p>The example uses previously seen general actions with base weights 0.30 and 0.10, neutral multipliers, engagement 0.5, attention 1 and zero fatigue and frustration. Omitted attention acts as 1. Zero attention interrupts ordinary choice before division.</p>
+      <p>The example uses previously seen general actions with base weights 0.30 and 0.10, neutral multipliers and no learned rewards, engagement 0.5, attention 1 and zero fatigue and frustration. Omitted attention acts as 1. Zero attention interrupts ordinary choice before division.</p>
       <p>Open <a href="#users">People</a> and select a visitor to see <b>Action probabilities</b>. This snapshot describes a free choice before authentication. Sleep, a visit starting, routine limits, pending authentication or an ongoing sequence can determine the next step without a draw.</p>
     </>,
     'Feedback across a visit': <>

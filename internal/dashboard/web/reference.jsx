@@ -231,7 +231,7 @@ entropy dry-run --config hello.yaml`}</pre>
     <p>Close the dashboard server before maintenance. Both commands require the intended <code>--world</code>. Confirm which database the configuration points to.</p>
     <ul>
       <li><code>entropy unblock</code> also needs a visitor ID via <code>--user</code> and a qualified name via <code>--action</code>. <a href="#docs/recover-interrupted-writes">Check the target for duplicate writes</a> first.</li>
-      <li><code>entropy reconcile</code> clears local API state after an actual backend reset. Keep a backup before using it.</li>
+      <li><code>entropy reconcile</code> clears local API state and learned category rewards after an actual backend reset. Keep a backup before using it.</li>
     </ul>
   </>
 }

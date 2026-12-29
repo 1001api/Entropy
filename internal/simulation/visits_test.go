@@ -1,6 +1,8 @@
 package simulation
 
 import (
+	"encoding/json"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -177,10 +179,28 @@ func TestCategoryVisits(t *testing.T) {
 						}
 					}
 				}
+				if code == 503 {
+					u.Leave()
+					data, err := json.Marshal(u)
+					if err != nil {
+						t.Fatal(err)
+					}
+					u = User{}
+					if err = json.Unmarshal(data, &u); err != nil {
+						t.Fatal(err)
+					}
+					u.Resume(c, now)
+					if _, err = Step(t.Context(), c, &u, "wake", nil); err != nil {
+						t.Fatal(err)
+					}
+				}
 				w := u.Explain(c, now)["weights"].(map[string]float64)
 				shares[i] += w["menu.a"] / (w["menu.a"] + w["menu.b"]) / 300
 			}
 		}
+	}
+	if math.Abs(shares[0]-.5) > 1e-12 || !(shares[1] < .31 && shares[2] > .66) {
+		t.Fatal(shares)
 	}
 	t.Logf("conditional shares at start, after five failures and after five successes: %.4f %.4f %.4f", shares[0], shares[1], shares[2])
 }

@@ -18,6 +18,11 @@ Remaining visitors use generated defaults. Small groups may get no visitors.
   of 2 gives twice the base weight of 1. Actual choices also depend on traits,
   novelty and repetition. Visitors decide whether to stay first. Increasing
   all weights equally does not keep them longer. With no positive scores they leave.
+- Choose categories deliberately. Success increases the relative weight of
+  all actions in the same category. Failure or a rejected outcome lowers it.
+  The visitor moves the category reward 30% toward +1 or −1 and multiplies
+  scores by its exponential. A return goal still triples its score once.
+  Rewards persist across visits and reloads until reconciliation or reset.
 - Use `requires` for hard prerequisites. Use `modifiers` for preferences, e.g.
   `[{when: {time.weekend: {eq: true}}, multiply: 1.5}]`. Fatigue and frustration
   increase the chance of leaving. Fatigue halves every 15 simulated minutes

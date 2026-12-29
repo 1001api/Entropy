@@ -144,7 +144,7 @@ For a weighted draw, let $A$ be the set of eligible actions. Actions outside $A$
 For each action $i \in A$, Entropy combines its YAML weight $w_i$, personality factor $p_i$ and adjustment multiplier $m_i$. Fatigue $f$ reduces every action's score.
 
 ```math
-s_i = \frac{w_i p_i m_i}{1 + f}
+s_i = \frac{w_i p_i m_i}{1 + f} e^{Q_{c(i)}}
 ```
 
 New visitors draw each unspecified trait independently from Beta(2, 2), with mean 0.5 and variance 0.05. Persona values are exact overrides. Saved visitors retain their existing traits.
@@ -156,6 +156,8 @@ p_i = \max\left(0,\ 1 + \sum_k c_{ik}(t_k - 0.5)\right)
 ```
 
 The multiplier $m_i$ combines novelty, repetition, registration status and matching scenario modifiers. If the action is the visitor's current goal, Entropy triples its score.
+
+Each visitor learns an expected reward $Q$ per action category, initially zero. For a positive base score $W$, the utility is $\ln W + Q$. At temperature 1, this gives the adjusted score $W e^Q$. A goal contributes its factor of three once, through $W$. A common category multiplier cancels out when comparing actions in that category.
 
 Leaving has its own odds, independent of the number and weights of eligible actions. The odds rise with frustration $r$ and fatigue $f$, and fall with engagement $e$ and attention $a$. Attention defaults to 1. At zero attention, the routine interrupts the visit before the draw.
 
@@ -177,6 +179,14 @@ For example, with adjusted scores of 2 for `network` and 8 for `choose_route`, a
 ### 4. Update state from the response
 
 Saved response values can unlock actions or change which rules match. At each decision, Entropy reduces fatigue and frustration according to elapsed simulation time since the previous decision. After $m$ simulated minutes, fatigue is multiplied by $2^{-m/15}$ and frustration by $2^{-m/5}$. This recovery continues across visits. Pausing the simulation freezes recovery.
+
+Each completed logical action updates its category once, including sequences and parallel pages. Success gives reward $r = +1$. Failures and scenario-defined rejections give $r = -1$, even for a rejected HTTP 200. Authentication requests and pending authentication retries leave rewards unchanged.
+
+```math
+Q' = Q + 0.3(r - Q)
+```
+
+This keeps $Q$ between −1 and 1. Learning persists across visits and reloads. Older worlds start with neutral rewards. Running `entropy reconcile` after a backend reset clears them.
 
 Completing a logical action adds 0.03 fatigue. For patience $p$, the slow-response threshold is $\tau = 1 + 5p$ seconds. The final request's elapsed wall time $d$ in seconds adds frustration even below this threshold. Failures add a further penalty.
 

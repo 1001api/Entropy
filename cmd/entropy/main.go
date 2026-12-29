@@ -28,7 +28,7 @@ With no command, serve the dashboard and preselect entropy.yaml if available.
   validate   Check configuration and data files offline
   dry-run    Preview action weights and inputs for a fresh visitor
   run        Serve the local dashboard and wait for Start unless timed
-  reconcile  Clear API state after a backend reset
+  reconcile  Clear API state and learned rewards after a backend reset
   unblock    Allow one blocked action after checking the backend
 
 Use entropy <command> --help for flags.`

@@ -56,6 +56,17 @@ export function Inspector({ id }) {
           </div>
         ))}
       </dl>
+      {d.rewards && (
+        <>
+          <h4 className="font-semibold">Learned category multipliers</h4>
+          {sorted(d.rewards).map(([category, reward]) => (
+            <div key={category} className="flex justify-between gap-3">
+              <span>{category}</span>
+              <b>{number(Math.exp(reward))}×</b>
+            </div>
+          ))}
+        </>
+      )}
       <h4 className="font-semibold">Action probabilities</h4>
       <p className={muted}>
         If choosing freely now, before authentication. Sleep, routines, pending actions and
