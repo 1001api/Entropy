@@ -12,20 +12,21 @@ function Slider({ label, value, set, min = 0, max = 1, step = 0.05, unit = '' })
 }
 
 export function Fatigue() {
-  const [actions, setActions] = useState(1)
-  const [frustration, setFrustration] = useState(0)
-  const fatigue = actions * 0.03
+  const [minutes, setMinutes] = useState(5)
+  const [initial, setInitial] = useState(0.4)
+  const fatigue = 0.03 * 2 ** (-minutes / 15)
+  const frustration = initial * 2 ** (-minutes / 5)
   const leave = 0.05 + frustration + fatigue
   const chance = 100 * leave / (leave + 1)
   return <figure className="calculator">
-    <figcaption>How fatigue changes the next draw</figcaption>
-    <Slider label="Ordinary action updates" value={actions} set={setActions} max={50} step={1} />
-    <Slider label="Current frustration" value={frustration} set={setFrustration} max={2} />
+    <figcaption>How time between decisions changes the next draw</figcaption>
+    <Slider label="Simulated minutes elapsed" value={minutes} set={setMinutes} max={60} step={1} />
+    <Slider label="Starting frustration" value={initial} set={setInitial} max={2} />
     <div aria-hidden="true" className="h-3 overflow-hidden rounded bg-slate-200">
       <div className="h-full bg-teal-600" style={{ width: chance + '%' }} />
     </div>
-    <output>Chance of leaving <b>{chance.toFixed(1)}%</b> with fatigue {number(fatigue)} and leave odds {number(leave)}.</output>
-    <small>Assumes engagement 0.5, attention 1 and at least one positive action score. Set frustration to 0.4 to model the slow success above.</small>
+    <output>Chance of leaving <b>{chance.toFixed(1)}%</b> with fatigue {number(fatigue)}, frustration {number(frustration)} and leave odds {number(leave)}.</output>
+    <small>Starts at 0.03 fatigue. Assumes engagement 0.5, attention 1 and at least one positive action score.</small>
   </figure>
 }
 

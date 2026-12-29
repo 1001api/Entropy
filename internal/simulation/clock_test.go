@@ -1,6 +1,7 @@
 package simulation
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -196,5 +197,40 @@ func TestReturnWindowAndGoal(t *testing.T) {
 	u.Goal = ""
 	if boosted == 0 || boosted != 3*score() {
 		t.Fatal("goal weight", boosted, score())
+	}
+}
+
+func TestRecoveryAfterReload(t *testing.T) {
+	c := &config.Config{Zone: time.UTC}
+	u, err := NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	u.LastStep = start
+	u.Fatigue, u.Frustration = .4, .8
+	now := start.Add(15 * time.Minute)
+	info := u.Explain(c, now)
+	if info["fatigue"] != .2 || info["frustration"] != .1 || u.Fatigue != .4 || u.Frustration != .8 || u.LastStep != start {
+		t.Fatal("incorrect projection", info)
+	}
+	data, err := json.Marshal(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved User
+	if err = json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	saved.Resume(c, now)
+	if name := Choose(c, &saved, now); name != "wake" {
+		t.Fatal(name)
+	}
+	if _, err = Step(t.Context(), c, &saved, "wake", nil); err != nil {
+		t.Fatal(err)
+	}
+	Choose(c, &saved, now)
+	if saved.Fatigue != .2 || saved.Frustration != .1 {
+		t.Fatal(saved.Fatigue, saved.Frustration)
 	}
 }

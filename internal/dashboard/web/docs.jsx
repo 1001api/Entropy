@@ -62,16 +62,16 @@ const topics = {
       <p>Open <a href="#users">People</a> and select a visitor to see <b>Action probabilities</b>. This snapshot describes a free choice before authentication. Sleep, a visit starting, routine limits, pending authentication or an ongoing sequence can determine the next step without a draw.</p>
     </>,
     'Feedback across a visit': <>
-      <p>A successful request can still make a visitor more likely to leave. The threshold depends on patience and the elapsed time of the action.</p>
+      <p>Completing a logical action adds 0.03 fatigue. Frustration grows with response time, even on success. For patience 0.5 the slow threshold is 3.5 seconds.</p>
       <blockquote>Slow threshold = (1 + 5 × patience) seconds</blockquote>
-      <p>At patience 0.5, exactly 3 seconds is timely. A timely success halves existing frustration. A slower result or failure increases it.</p>
-      <blockquote>Increase = 0.6 − 0.4 × patience</blockquote>
-      <p>Start at zero frustration and fatigue, with engagement 0.5 and attention 1. An ordinary action adds 0.03 fatigue. A timely success gives leave odds of 0.08. A slow success adds 0.4 frustration, raising the leave odds to 0.48.</p>
+      <blockquote>Frustration added = 0.2 × ln(1 + response time / slow threshold)</blockquote>
+      <p>A failed action also adds 0.6 − 0.4 × patience. At patience 0.5, an immediate failure adds 0.4 frustration. A 3.5-second success adds about 0.139.</p>
+      <p>Between decisions, frustration halves every 5 simulated minutes and fatigue halves every 15. This continues between visits. Waking preserves the remaining values.</p>
       <Fatigue />
       <h2>Time before the next choice</h2>
       <blockquote>Base delay = 3 × exp(0.7Z) × (1.5 − impulsiveness) × (2 − attention) seconds</blockquote>
-      <p>Z is a standard normal draw. Omitted attention uses 1. The base delay is bounded between 0.25 and 60 seconds. A successful consumption action with a positive <code>words</code> metric adds 0.192 seconds per word, up to 30 minutes. A slow or failed action adds 10 seconds times the updated frustration, or 4 seconds in this example. Error policies can add more time or end the visit.</p>
-      <p>A successful step continuing a sequence skips this update. Waking resets fatigue and leaves one quarter of the previous frustration. Inspect both in <a href="#users">People</a>.</p>
+      <p>Z is a standard normal draw. Omitted attention uses 1. The base delay is bounded between 0.25 and 60 seconds. A successful consumption action with a positive <code>words</code> metric adds 0.192 seconds per word, up to 30 minutes. A slow or failed action adds 10 seconds times the updated frustration. Error policies can add more time or end the visit.</p>
+      <p>A successful step continuing a sequence skips this update. Inspect fatigue and frustration in <a href="#users">People</a>.</p>
     </>,
     'Time and scheduling': <>
       <p>At 10×, a simulated half hour takes three minutes on the wall clock before worker lag. HTTP latency, token expiry and Retry-After still use wall time.</p>

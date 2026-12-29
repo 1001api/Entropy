@@ -138,7 +138,10 @@ func BenchmarkVisitChoice(b *testing.B) {
 	}
 	u.Active = true
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	previous := now.Add(-5 * time.Second)
 	for b.Loop() {
+		u.LastStep = previous
+		u.Fatigue, u.Frustration = .15, .4
 		Choose(c, &u, now)
 	}
 }

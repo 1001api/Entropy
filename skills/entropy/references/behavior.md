@@ -20,7 +20,10 @@ Remaining visitors use generated defaults. Small groups may get no visitors.
   all weights equally does not keep them longer. With no positive scores they leave.
 - Use `requires` for hard prerequisites. Use `modifiers` for preferences, e.g.
   `[{when: {time.weekend: {eq: true}}, multiply: 1.5}]`. Fatigue and frustration
-  increase the chance of leaving. Allow visitors to abandon a funnel.
+  increase the chance of leaving. Fatigue halves every 15 simulated minutes
+  and frustration every 5, including between visits. Slower responses add
+  more frustration, especially for less patient visitors. Failures add an
+  extra penalty.
 - Use `repeatable: false` to prevent consecutive use, `cooldown: 5m` for spacing
   or `once: day` or `once: lifetime` for stronger limits.
 

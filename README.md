@@ -176,21 +176,20 @@ For example, with adjusted scores of 2 for `network` and 8 for `choose_route`, a
 
 ### 4. Update state from the response
 
-Saved response values can unlock actions or change which rules match. When a logical action ends, fatigue increases by 0.03. For a visitor with patience $p$, the slow-response threshold is $\tau = 1 + 5p$ seconds. Given elapsed time $d$ in seconds, frustration changes from $r$ to $r'$.
+Saved response values can unlock actions or change which rules match. At each decision, Entropy reduces fatigue and frustration according to elapsed simulation time since the previous decision. After $m$ simulated minutes, fatigue is multiplied by $2^{-m/15}$ and frustration by $2^{-m/5}$. This recovery continues across visits. Pausing the simulation freezes recovery.
+
+Completing a logical action adds 0.03 fatigue. For patience $p$, the slow-response threshold is $\tau = 1 + 5p$ seconds. The final request's elapsed wall time $d$ in seconds adds frustration even below this threshold. Failures add a further penalty.
 
 ```math
-r' =
-\begin{cases}
-r + 0.6 - 0.4p & \text{if the action failed or } d > \tau, \\
-r/2 & \text{if the action succeeded and } d \le \tau.
+\Delta r = 0.2\ln(1+d/\tau) + \begin{cases}
+0.6 - 0.4p & \text{on failure}, \\
+0 & \text{on success}.
 \end{cases}
 ```
 
 After a logical action, the visitor pauses for a log-normal thinking time with a 3-second median and log standard deviation 0.7 before adjustments. Entropy multiplies by (1.5 − impulsiveness) and (2 − attention), then limits the base pause to 0.25–60 simulated seconds. Slow or failed actions add 10 seconds times the updated frustration.
 
 A successful `consumption` action that reports a positive `words` metric adds reading time, capped at 30 simulated minutes. The [reading example](examples/reading/entropy.yaml) assumes visitors read 80% at 250 words per minute, adding 192 seconds for 1,000 words. These defaults are modeling assumptions.
-
-At the start of the next visit, fatigue resets to zero and the visitor retains a quarter of their frustration.
 
 **Is it a Markov chain?** Two visitors who just took the same action can have different probabilities for their next choice. A Markov model would need to include the relevant history, saved values, traits, fatigue, frustration and time in its state. Entropy recomputes the scores at each draw.
 

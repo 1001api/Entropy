@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"entropy/internal/config"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -129,4 +131,38 @@ func TestLargeID(t *testing.T) {
 	if err != nil || path != "/items/9007199254740993" {
 		t.Fatal(path, err)
 	}
+}
+
+func TestLatencyFeedback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := visitMenu(t, 1)
+		a := c.Actions["menu.a"]
+		a.OnError = "wait"
+		c.Actions["menu.a"] = a
+		feedback := func(d time.Duration, status int, patience float64) float64 {
+			u, err := NewUser(c, 1, 94)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u.Vars["traits"].(map[string]any)["patience"] = patience
+			client := &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
+				time.Sleep(d)
+				return response(status, "{}"), nil
+			})}
+			r, err := Step(t.Context(), c, &u, "menu.a", client)
+			if err != nil || (r.Delay >= time.Minute) != (status != 200 || d.Seconds() > 1+5*patience) {
+				t.Fatal(r, err)
+			}
+			return u.Frustration
+		}
+		const threshold = 3500 * time.Millisecond
+		at := feedback(threshold, 200, .5)
+		above := feedback(threshold+time.Millisecond, 200, .5)
+		if math.Abs(at-.2*math.Ln2) > 1e-12 || above <= at || above-at > .0001 {
+			t.Fatal(at, above)
+		}
+		if math.Abs(feedback(threshold, 503, .5)-at-.4) > 1e-12 || feedback(threshold, 503, 1) >= feedback(threshold, 503, 0) {
+			t.Fatal("failure or patience adjustment")
+		}
+	})
 }

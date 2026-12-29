@@ -3,6 +3,7 @@ package simulation
 import (
 	"entropy/internal/config"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -90,9 +91,19 @@ func (u *User) continueChance(routine config.Routine) float64 {
 	return attention / (attention + odds)
 }
 
+// LastStep anchors both live decisions and read-only projections in virtual time.
+func (u *User) recoverAt(now time.Time) {
+	if !u.LastStep.IsZero() && now.After(u.LastStep) {
+		minutes := now.Sub(u.LastStep).Minutes()
+		u.Fatigue *= math.Exp2(-minutes / 15)
+		u.Frustration *= math.Exp2(-minutes / 5)
+	}
+	u.LastStep = now
+}
+
 func Choose(c *config.Config, u *User, now time.Time) string {
 	now = now.In(c.Zone)
-	u.LastStep = now
+	u.recoverAt(now)
 	u.Reason = "Between actions"
 	if !u.awake(now) {
 		u.Reason = "Bedtime"
@@ -180,6 +191,7 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 // Explain describes the weighted draw before authentication, without advancing the visitor.
 func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 	now = now.In(c.Zone)
+	u.recoverAt(now)
 	routine := c.RoutineAt(now, u.Persona, u.Seed)
 	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
 	weights := map[string]float64{}

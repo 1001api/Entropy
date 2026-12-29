@@ -252,8 +252,6 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 	if name == "wake" {
 		u.VisitStart = u.LastStep
 		u.Active = true
-		u.Fatigue = 0
-		u.Frustration *= .25
 		return Result{Outcome: name, Success: true, Delay: time.Second}, nil
 	}
 	if name == "leave" {
@@ -333,8 +331,13 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 		words = result.Metrics["words"]
 	}
 	result.Delay = thinkTime(u.rng().NormFloat64(), u.trait("impulsiveness"), attention, words)
-	if !result.Success || result.Elapsed > time.Duration((1+5*u.trait("patience"))*float64(time.Second)) {
-		u.Frustration += .6 - .4*u.trait("patience")
+	patience := u.trait("patience")
+	expected := 1 + 5*patience
+	u.Frustration += .2 * math.Log1p(result.Elapsed.Seconds()/expected)
+	if !result.Success {
+		u.Frustration += .6 - .4*patience
+	}
+	if !result.Success || result.Elapsed > time.Duration(expected*float64(time.Second)) {
 		result.Delay += time.Duration(u.Frustration * 10 * float64(time.Second))
 		if a.OnError == "leave" {
 			u.Leave()
@@ -344,8 +347,6 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 		if a.OnError == "wait" {
 			result.Delay += time.Minute
 		}
-	} else {
-		u.Frustration *= .5
 	}
 	return result, nil
 }

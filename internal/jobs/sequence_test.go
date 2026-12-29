@@ -63,12 +63,15 @@ func TestSequenceResume(t *testing.T) {
 		if e.Step != step || step == 2 && e.Iteration != i-1 || e.More != (i >= 1 && i < 5) || i == 6 && e.Action != "leave" {
 			t.Fatal(i, e)
 		}
+		if step == 3 && v.user.User.Fatigue != 0.03 {
+			t.Fatal("fatigue on completion", v.user.User.Fatigue)
+		}
 		if err = db.Save(result); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if !slices.Equal(paths, []string{"/reports", "/reports/42/samples", "/reports/42/samples", "/reports/42/samples", "/reports/42/publish"}) || v.user.User.Fatigue != 0.03 {
-		t.Fatal(paths, v.user.User.Fatigue)
+	if !slices.Equal(paths, []string{"/reports", "/reports/42/samples", "/reports/42/samples", "/reports/42/samples", "/reports/42/publish"}) {
+		t.Fatal(paths)
 	}
 	if interrupted == "" || keys[2] != interrupted || keys[1] == keys[2] || keys[2] == keys[3] {
 		t.Fatal("unexpected repeated write keys")
