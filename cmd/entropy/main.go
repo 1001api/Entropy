@@ -24,6 +24,7 @@ const usage = `usage: entropy [command] [flags]
 
 With no command, serve the dashboard and preselect entropy.yaml if available.
 
+  demo       Start the public read-only TransJakarta demo on port 8080
   init       Create a starter entropy.yaml without overwriting files
   validate   Check configuration and data files offline
   dry-run    Preview action weights and inputs for a fresh visitor
@@ -73,6 +74,11 @@ func execute(ctx context.Context, args []string) error {
 		}
 		fmt.Printf("Valid configuration (%d users, %d actions)\n", c.Size, len(c.Actions))
 		return nil
+	case "demo":
+		if len(args) != 1 {
+			return errors.New("demo takes no arguments")
+		}
+		return demo(ctx)
 	case "run":
 		return run(ctx, args[1:])
 	case "unblock":

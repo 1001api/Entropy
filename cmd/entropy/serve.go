@@ -10,7 +10,11 @@ import (
 )
 
 func runWorld(ctx context.Context, o options) (result error) {
-	listener, err := net.Listen("tcp", "127.0.0.1:8080")
+	addr := "127.0.0.1:8080"
+	if o.demo {
+		addr = ":8080"
+	}
+	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return errors.New("cannot open dashboard listener")
 	}
@@ -23,7 +27,7 @@ func runWorld(ctx context.Context, o options) (result error) {
 			result = errors.Join(result, s.db.Close())
 		}
 	}()
-	if o.limit > 0 {
+	if o.limit > 0 || o.demo {
 		if s.failure != nil {
 			return s.failure
 		}

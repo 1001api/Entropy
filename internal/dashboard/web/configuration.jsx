@@ -12,7 +12,7 @@ async function request(path, options) {
   return response.json();
 }
 
-export function Configuration({ current, selected, setDraftPath }) {
+export function Configuration({ current, selected, setDraftPath, readOnly }) {
   const query = "?current=" + encodeURIComponent(current);
   const [document, setDocument] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -116,6 +116,14 @@ export function Configuration({ current, selected, setDraftPath }) {
           Reload
         </button>
       </header>
+    );
+
+  if (readOnly)
+    return (
+      <section className={card}>
+        <h1 className={title}>Configuration</h1>
+        <pre className="mt-4 overflow-auto text-sm">{document.yaml}</pre>
+      </section>
     );
 
   const primary = button + " enabled:bg-teal-100! enabled:text-teal-900!";

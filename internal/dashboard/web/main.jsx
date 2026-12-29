@@ -591,7 +591,7 @@ const filteredPages = [
 
 function App() {
     const [hash, route] = useState(location.hash.slice(1));
-    const [{ path: configPath = "", state: runState }, selectConfig] = useState({});
+    const [{ path: configPath = "", state: runState, demo }, selectConfig] = useState({});
     const [draftPath, setDraftPath] = useState("");
     const [simulationRefresh, refreshSimulation] = useState(0);
     const [filters, setFilters] = useState({ minutes: "1" });
@@ -670,6 +670,7 @@ function App() {
                         key={draftPath || configPath}
                         current={draftPath || configPath}
                         selected={configPath}
+                        readOnly={!!demo}
                         setDraftPath={setDraftPath}
                     />
                 ) : page === "overview" ? (

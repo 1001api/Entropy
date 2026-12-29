@@ -54,10 +54,14 @@ func simulationHandler(ctx context.Context, o options) *simulation {
 	mux := http.NewServeMux()
 	s := &simulation{Handler: http.NewCrossOriginProtection().Handler(mux), ctx: ctx, opts: o, state: "stopped", dashboard: dashboard.LocalHandler(nil, "")}
 	s.view, s.disconnect = context.WithCancel(ctx)
-	mux.HandleFunc("/", s.page)
 	mux.HandleFunc("GET /api/simulation", s.control)
 	mux.HandleFunc("GET /api/runs", s.runHistory)
-	mux.HandleFunc("POST /api/simulation/{action}", s.control)
+	if o.demo {
+		mux.HandleFunc("GET /", s.page)
+	} else {
+		mux.HandleFunc("/", s.page)
+		mux.HandleFunc("POST /api/simulation/{action}", s.control)
+	}
 	if _, err := os.Stat(o.path); o.limit > 0 || o.path != "entropy.yaml" || !errors.Is(err, os.ErrNotExist) {
 		s.failure = s.selectConfig(o.path)
 	}
@@ -113,6 +117,9 @@ func (s *simulation) control(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, s.path)
 	}
 	status := map[string]any{"state": s.state, "world": s.opts.world, "path": s.path, "configs": paths, "locked": s.locked()}
+	if s.opts.demo && s.db != nil {
+		status["demo"] = s.db.Population
+	}
 	if s.failure != nil {
 		status["error"] = s.failure.Error()
 	}

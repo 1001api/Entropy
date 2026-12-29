@@ -14,6 +14,9 @@ import (
 )
 
 func (s *simulation) configs() []string {
+	if s.opts.demo {
+		return []string{s.opts.path}
+	}
 	paths := []string{}
 	// Only offer project configs, never arbitrary paths supplied by the browser.
 	_ = filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
@@ -36,7 +39,7 @@ func (s *simulation) configs() []string {
 }
 
 func (s *simulation) locked() bool {
-	return s.opts.limit > 0 || (s.opts.ephemeral && s.db != nil)
+	return s.opts.demo || s.opts.limit > 0 || (s.opts.ephemeral && s.db != nil)
 }
 
 func (s *simulation) selectConfig(path string) error {

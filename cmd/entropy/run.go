@@ -11,9 +11,9 @@ import (
 )
 
 type options struct {
-	path, world string
-	limit       time.Duration
-	ephemeral   bool
+	path, world     string
+	limit           time.Duration
+	ephemeral, demo bool
 }
 
 func parse(args []string) (options, error) {

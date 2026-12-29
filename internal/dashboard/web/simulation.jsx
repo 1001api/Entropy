@@ -70,6 +70,15 @@ export function SimulationControls({ world, onSelection, onTransition, editing }
         }
     }
 
+    if (status.demo) return (
+        <section className={card + " flex flex-wrap items-center gap-3"} aria-label="Live demo">
+            <strong className="text-teal-800">Live demo</strong>
+            <span>{status.demo.toLocaleString()} riders · {world?.scale ?? 1}× speed · Read-only</span>
+            <a className={link} href="#configuration">View configuration</a>
+            {world?.simulation_time && <span className="ml-auto">{dateTime(world.simulation_time, world.timezone)} {world.timezone}</span>}
+        </section>
+    );
+
     const canSelect = state === "stopped" && !locked;
     return (
         <section className={card} aria-label="Simulation controls">

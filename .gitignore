@@ -8,6 +8,7 @@ docs/
 
 # Local simulation settings and data
 /entropy.yaml
+/demo-*.yaml
 /entropy.yml
 .entropy/
 /sim.yaml
