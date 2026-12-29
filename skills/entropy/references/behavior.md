@@ -24,6 +24,11 @@ Remaining visitors use generated defaults. Small groups may get no visitors.
 
 ## Model time
 
+Thinking pauses vary even for identical actions. For reading, use category
+`consumption` with `metrics: {words: {add: $.words}}` on success. Each positive
+word count adds 0.192 simulated seconds per word, up to 30 minutes. Use another
+metric name to record counts without changing timing.
+
 Set local time before choosing schedules. A persona's `awake: [16, 3]` crosses
 midnight. Use two distinct integer hours from 0 through 23. Spread first
 arrivals with `arrival_spread` and tune revisits with `return_interval` (both

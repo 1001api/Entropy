@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -231,6 +232,16 @@ func page(c *config.Config, u *User, name string, actions []config.Action, reque
 	return result
 }
 
+func thinkTime(z, impulsiveness, attention, words float64) time.Duration {
+	seconds := 3 * math.Exp(.7*z) * (1.5 - impulsiveness) * (2 - attention)
+	seconds = min(60, max(.25, seconds))
+	// Assume 80% read at 250 words per minute.
+	if words > 0 {
+		seconds += min(1800, words*.8*60/250)
+	}
+	return time.Duration(seconds * float64(time.Second))
+}
+
 func Step(ctx context.Context, c *config.Config, u *User, name string, client *http.Client) (Result, error) {
 	if u.LastStep.IsZero() {
 		u.LastStep = time.Now().In(c.Zone)
@@ -313,12 +324,15 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 	u.Last = name
 	u.History[name] = u.LastStep
 	u.Fatigue += .03
-	r := u.rng()
-	result.Delay = time.Duration((1 + 5*r.Float64()) * (1.5 - u.trait("impulsiveness")) * float64(time.Second))
-	routine := c.RoutineAt(u.LastStep, u.Persona, u.Seed)
-	if routine.Attention != nil {
-		result.Delay = time.Duration(float64(result.Delay) * (2 - *routine.Attention))
+	attention := 1.0
+	if v := c.RoutineAt(u.LastStep, u.Persona, u.Seed).Attention; v != nil {
+		attention = *v
 	}
+	var words float64
+	if result.Success && c.Actions[name].Category == "consumption" {
+		words = result.Metrics["words"]
+	}
+	result.Delay = thinkTime(u.rng().NormFloat64(), u.trait("impulsiveness"), attention, words)
 	if !result.Success || result.Elapsed > time.Duration((1+5*u.trait("patience"))*float64(time.Second)) {
 		u.Frustration += .6 - .4*u.trait("patience")
 		result.Delay += time.Duration(u.Frustration * 10 * float64(time.Second))

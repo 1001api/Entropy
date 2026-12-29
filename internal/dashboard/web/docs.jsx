@@ -69,8 +69,8 @@ const topics = {
       <p>Start at zero frustration and fatigue, with engagement 0.5 and attention 1. An ordinary action adds 0.03 fatigue. A timely success gives leave odds of 0.08. A slow success adds 0.4 frustration, raising the leave odds to 0.48.</p>
       <Fatigue />
       <h2>Time before the next choice</h2>
-      <blockquote>Delay = (1 + 5U) × (1.5 − impulsiveness) × (2 − attention) seconds</blockquote>
-      <p>U is uniform from 0 up to 1, excluding 1. Omitted attention uses 1. A slow or failed action adds 10 seconds times the updated frustration, or 4 seconds in this example. Error policies can add more time or end the visit.</p>
+      <blockquote>Base delay = 3 × exp(0.7Z) × (1.5 − impulsiveness) × (2 − attention) seconds</blockquote>
+      <p>Z is a standard normal draw. Omitted attention uses 1. The base delay is bounded between 0.25 and 60 seconds. A successful consumption action with a positive <code>words</code> metric adds 0.192 seconds per word, up to 30 minutes. A slow or failed action adds 10 seconds times the updated frustration, or 4 seconds in this example. Error policies can add more time or end the visit.</p>
       <p>A successful step continuing a sequence skips this update. Waking resets fatigue and leaves one quarter of the previous frustration. Inspect both in <a href="#users">People</a>.</p>
     </>,
     'Time and scheduling': <>
