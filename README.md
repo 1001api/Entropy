@@ -40,7 +40,7 @@ The container runs `entropy demo` and starts traffic immediately. The bundled Tr
 | `DEMO_TIME_SCALE` | `1` | Real time in Asia/Jakarta at 1× |
 | `DEMO_TARGET_URL` | `http://127.0.0.1:18080` | A different URL disables the bundled API. Use an authorized test service with the same transit endpoints and response fields. |
 
-Redeploy to apply changes. The target URL is public. Changing it retains the world's history and visitor state. Ordinary `entropy run` remains local and editable.
+Redeploy to apply changes. The target URL is public. The scenario sends registration, wallet, ticket and feedback writes. Only point it at a disposable implementation of these endpoints. Entropy binds saved visitors to their original origin. Use a separate volume for a different origin and keep the existing volume for the original target. Ordinary `entropy run` remains local and editable.
 
 ## Why Entropy?
 
@@ -107,6 +107,27 @@ Choose **Stop**, then press Ctrl+C in both terminals. Closing the browser leaves
 
 New projects use `entropy.yaml` and store their world in `.entropy/`. To resume an existing world, pass its original file with `--config` and keep its `database.path` unchanged.
 
+## Explore the TransJakarta demo
+
+The [scenario](examples/transjakarta/entropy.yaml) uses the endpoints of [TransJakarta’s 14 numbered BRT corridors](https://www.transjakarta.co.id/rute) and a reduced set of interchange stops. The [sample server](internal/transit/) generates all trips locally. Stop sequences, service levels, incidents, rider preferences and fares are illustrative. No live feeds, real payments or operator accounts are involved.
+
+**Follow a rider.** Open Behavior → Visitor journeys. A new visitor can read service conditions or browse routes. A returning rider can open a favorite or revisit a recent corridor. The selected corridor determines the origin and available destinations. After 15:00 Jakarta time, the example suggests the reverse direction. Some destinations require a transfer. Riders may leave at any decision, including before signing in or paying.
+
+| What to look for | How the sample works |
+| --- | --- |
+| Route preferences | Four personas follow different routines. Ranked route IDs, persistent interests, learned rewards and saved favorites influence later visits. |
+| Stop comparisons | A stop page fetches stop details and arrivals in parallel. A wait of at least eight minutes can trigger two more arrival checks at distinct stops. |
+| Trip planning | The planner minimizes arrival time across scheduled runs with five minutes to change buses. Entropy reads the destination stop in a dependent second request. Check `planned_trips` and `transfers`. |
+| Wallet and ticket | Protected actions trigger registration, login or token refresh. A synthetic wallet starts with Rp5,000. Trips cost Rp2,000 from 05:00 until 07:00 and Rp3,500 otherwise. A rider can add Rp20,000 or recover after a declined tap. Compare `tickets`, `fares_idr`, `declined_taps` and `topups`. |
+| After boarding | The ticket duration adds a pause capped at two hours, subject to the visit budget. On later visits riders can review history, rate a trip and plan a return from their last destination. Track these plans with `return_plans`. Compare `stars` and `reviews`. |
+| Delays and failures | One corridor gets a 12-minute delay on departures in the first 15 minutes of each hour. Its vehicle feed returns HTTP 503 with `Retry-After` during the first minute. Look for `alerts_opened`, `arrival_checks` and `wait_minutes`. A low balance is a separate HTTP 422 business rejection. |
+
+The API uses Jakarta wall time. Departures run every five minutes during weekday peaks, every ten minutes off peak, every twelve minutes on weekends and every twenty minutes overnight. Accelerating Entropy accelerates rider decisions only. Keep 1× for aligned clocks.
+
+**Inspect the API locally.** While the sample runs, try [corridors](http://127.0.0.1:18080/routes), [a vehicle map response](http://127.0.0.1:18080/routes/1/vehicles), [Monas arrivals](http://127.0.0.1:18080/stops/monas/arrivals), [a transfer itinerary](http://127.0.0.1:18080/plan?from=blok-m&to=jis) and [service alerts](http://127.0.0.1:18080/service). Keep this API on loopback.
+
+The sample stores synthetic accounts under `.entropy/transit` in the server working directory. Each account keeps its favorite, balance, ten latest tickets and sixteen recent payment receipts for idempotent retries. An ephemeral Entropy world leaves these files intact. In Coolify, the same persistent volume holds both the API accounts and the simulation world.
+
 ## How it works
 
 Entropy gives each visitor a schedule, a set of traits and a memory. An event queue keeps track of when each visitor is due to act. A population of 1,000 riders might have only a few active visitors overnight and hundreds during the morning commute.
@@ -135,18 +156,18 @@ network:
   category: discovery
   weight: 2
   capture:
-    session.route_id: $.routes[*].id
+    session.routes: "$.routes[*].id"
 choose_route:
   method: GET
-  path: /routes/${session.route_id.random}
+  path: /routes/${session.routes.preferred}
   category: discovery
   weight: 8
-  requires: {session.route_id: {exists: true}}
+  requires: {session.routes: {exists: true}, session.destination: {exists: false}}
 ```
 
 1. **Check eligibility.** A new session has no route IDs. The `requires` rule excludes `choose_route` despite its weight of 8. The rider can still pick `network`, which has a weight of 2.
-2. **Save the response.** Suppose the rider picks `network`. Entropy sends `GET /routes` and uses `capture` to save the returned IDs in `session.route_id`.
-3. **Choose again.** Now `choose_route` can compete with other actions if the rider stays. If it wins, `.random` picks one saved ID and Entropy sends a request such as `GET /routes/6`.
+2. **Save the response.** Suppose the rider picks `network`. Entropy sends `GET /routes` and uses `capture` to save the returned IDs in `session.routes`.
+3. **Choose again.** Now `choose_route` can compete with other actions if the rider stays. If it wins, `.preferred` uses the list rank and rider interests to pick a saved ID and Entropy sends a request such as `GET /routes/6`.
 
 When the rider leaves, Entropy clears the session data. Values saved under `memory` carry over to the next visit, as in the [reading scenario](examples/reading/entropy.yaml), where visitors remember recent articles. Across the population, these individual decisions determine how often each endpoint gets called and when requests overlap.
 

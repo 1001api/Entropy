@@ -71,7 +71,7 @@ func demo(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	api := &http.Server{Handler: transit.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	api := &http.Server{Handler: transit.Handler(".entropy/transit"), ReadHeaderTimeout: 5 * time.Second}
 	group.Go(func() error {
 		err := api.Serve(listener)
 		if errors.Is(err, http.ErrServerClosed) {

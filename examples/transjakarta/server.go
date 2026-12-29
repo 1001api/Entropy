@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	mux := transit.Handler()
+	mux := transit.Handler(".entropy/transit")
 	port := 18080
 	if p, e := strconv.Atoi(os.Getenv("PORT")); e == nil && p > 0 && p < 65536 {
 		port = p

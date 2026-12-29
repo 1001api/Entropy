@@ -188,7 +188,7 @@ func TestReturnWindowAndGoal(t *testing.T) {
 	if u.Draw != draw || info["unavailable"].(map[string]string)[u.Goal] == "" {
 		t.Fatal("inspection consumed randomness or bypassed requirements")
 	}
-	u.Vars["session"].(map[string]any)["route_id"] = []any{"r"}
+	u.Vars["session"] = map[string]any{"route_id": "1", "origin": "blok-m"}
 	name := u.Goal
 	score := func() float64 {
 		return Score(c.Actions[name], &u, name, start, c.DecisionVars(u.Vars, start, u.Persona, u.Seed))

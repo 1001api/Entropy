@@ -29,3 +29,8 @@ Entropy checkout. In another terminal there, run
 Verify that the sample API owns port 18080 and the dashboard shows
 `127.0.0.1:18080` before starting the 1,000-rider example. Stop the simulation,
 then interrupt both processes. Closing the browser leaves them running.
+
+On the demo branch the transit example creates synthetic accounts, tickets
+and wallet transactions. Keep the sample API on loopback. Its files under
+`.entropy/transit` survive an ephemeral simulation. The API uses Jakarta wall
+time even when rider decisions are accelerated.
