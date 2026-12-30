@@ -36,11 +36,13 @@ The container runs `entropy demo` and starts traffic immediately. The bundled Tr
 
 | Coolify runtime variable | Default | Effect |
 | --- | --- | --- |
-| `DEMO_POPULATION` | `5000` | Number of simulated riders |
+| `DEMO_POPULATION` | `10000` | Number of simulated riders |
 | `DEMO_TIME_SCALE` | `1` | Real time in Asia/Jakarta at 1× |
 | `DEMO_TARGET_URL` | `http://127.0.0.1:18080` | A different URL disables the bundled API. Use an authorized test service with the same transit endpoints and response fields. |
 
 Redeploy to apply changes. The target URL is public. The scenario sends registration, wallet, ticket and feedback writes. Only point it at a disposable implementation of these endpoints. Entropy binds saved visitors to their original origin. Use a separate volume for a different origin and keep the existing volume for the original target. Ordinary `entropy run` remains local and editable.
+
+Open **Monitor → Target application** (`/#target`) to see HTTP exchanges received by the bundled API. Select a request to pause the view, inspect public response fields and follow the visitor back into Entropy. Pausing only stops updates in that tab. The API keeps the latest 200 exchanges in memory and streams batches once a second. It omits raw headers, query strings and bodies. The map shows direct stop and corridor requests over scheduled service, with bus positions refreshed every ten seconds. The target view is unavailable with an external target.
 
 ## Why Entropy?
 
@@ -109,7 +111,7 @@ New projects use `entropy.yaml` and store their world in `.entropy/`. To resume 
 
 ## Explore the TransJakarta demo
 
-The [scenario](examples/transjakarta/entropy.yaml) uses the endpoints of [TransJakarta’s 14 numbered BRT corridors](https://www.transjakarta.co.id/rute) and a reduced set of interchange stops. The [sample server](internal/transit/) generates all trips locally. Stop sequences, service levels, incidents, rider preferences and fares are illustrative. No live feeds, real payments or operator accounts are involved.
+The [scenario](examples/transjakarta/entropy.yaml) uses the endpoints of [TransJakarta’s 14 numbered BRT corridors](https://transjakarta.co.id/routes) plus route 13B (Puri Beta – Pancoran) and a reduced set of interchange stops. The [sample server](internal/transit/) generates all trips locally. Stop sequences, service levels, incidents, rider preferences and fares are illustrative. No live feeds, real payments or operator accounts are involved.
 
 **Follow a rider.** Open Behavior → Visitor journeys. A new visitor can read service conditions or browse routes. A returning rider can open a favorite or revisit a recent corridor. The selected corridor determines the origin and available destinations. After 15:00 Jakarta time, the example suggests the reverse direction. Some destinations require a transfer. Riders may leave at any decision, including before signing in or paying.
 

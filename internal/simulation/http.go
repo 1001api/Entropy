@@ -165,6 +165,10 @@ type reply struct {
 
 type InFlightKey struct{}
 
+// RequestObserverKey lets the bundled demo correlate parallel requests independently.
+type RequestObserverKey struct{}
+type RequestObserver func(*http.Request, *User, string) func()
+
 // Only the network and JSON decoding run concurrently. The visitor has one owner.
 func fetch(client *http.Client, req *http.Request) reply {
 	if n, ok := req.Context().Value(InFlightKey{}).(*atomic.Int64); ok {
@@ -294,6 +298,11 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 			return result, nil
 		}
 		requests[i] = req
+	}
+	if observe, ok := ctx.Value(RequestObserverKey{}).(RequestObserver); ok {
+		for _, req := range requests {
+			defer observe(req, u, name)()
+		}
 	}
 	if client == nil {
 		client = http.DefaultClient

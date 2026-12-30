@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"entropy/internal/config"
+	sim "entropy/internal/simulation"
 	"entropy/internal/transit"
 	"golang.org/x/sync/errgroup"
 )
@@ -17,7 +18,7 @@ import (
 const localTransit = "http://127.0.0.1:18080"
 
 func demoConfig(path, target string) (string, error) {
-	size, scale := 5000, 1.0
+	size, scale := 10_000, 1.0
 	var err error
 	if v := os.Getenv("DEMO_POPULATION"); v != "" {
 		size, err = strconv.Atoi(v)
@@ -66,12 +67,14 @@ func demo(ctx context.Context) error {
 	if target != localTransit {
 		return runWorld(ctx, opts)
 	}
+	opts.target = &targetFeed{}
+	ctx = context.WithValue(ctx, sim.RequestObserverKey{}, sim.RequestObserver(opts.target.observe))
 	group, ctx := errgroup.WithContext(ctx)
 	listener, err := net.Listen("tcp", "127.0.0.1:18080")
 	if err != nil {
 		return err
 	}
-	api := &http.Server{Handler: transit.Handler(".entropy/transit"), ReadHeaderTimeout: 5 * time.Second}
+	api := &http.Server{Handler: opts.target.wrap(transit.Handler(".entropy/transit")), ReadHeaderTimeout: 5 * time.Second}
 	group.Go(func() error {
 		err := api.Serve(listener)
 		if errors.Is(err, http.ErrServerClosed) {

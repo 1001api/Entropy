@@ -11,6 +11,7 @@ import (
 )
 
 type options struct {
+	target          *targetFeed
 	path, world     string
 	limit           time.Duration
 	ephemeral, demo bool

@@ -11,6 +11,20 @@ import (
 type object = map[string]any
 
 func send(w http.ResponseWriter, status int, data any) {
+	if observer, ok := w.(interface{ PublicResponse(map[string]any) }); ok {
+		// Never expose auth payloads, account data or arbitrary response fields.
+		fields, _ := data.(object)
+		summary := object{}
+		for _, key := range []string{"code", "status", "wait_minutes", "active_buses", "headway_minutes", "fare_idr", "duration_minutes", "transfers", "from", "to", "boarding_route", "rating"} {
+			if value, ok := fields[key]; ok {
+				summary[key] = value
+			}
+		}
+		if t, ok := fields["ticket"].(*ticket); ok && t != nil {
+			summary["from"], summary["to"], summary["fare_idr"] = t.From, t.To, t.Fare
+		}
+		observer.PublicResponse(summary)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(data)

@@ -1,3 +1,4 @@
+import { Target } from "./target";
 import { Schedule } from "./schedule";
 import {
     Activity,
@@ -64,6 +65,7 @@ const groups = {
     Monitor: {
         overview: "Overview",
         live: "Live activity",
+        target: "Target application",
         health: "Worker health",
     },
     Behavior: {
@@ -100,6 +102,7 @@ const icons = {
     compare: GitCompare,
     overview: LayoutDashboard,
     live: Activity,
+    target: Network,
     health: Server,
     users: Users,
     sessions: History,
@@ -435,7 +438,7 @@ function ThemeToggle() {
 
 const desktop = window.matchMedia("(min-width: 48rem)");
 
-function Sidebar({ page, counts }) {
+function Sidebar({ page, counts, target }) {
     const drawer = useRef(null);
     const [mobile, setMobile] = useState(!desktop.matches);
     const [collapsed, setCollapsed] = useState(() => {
@@ -522,7 +525,7 @@ function Sidebar({ page, counts }) {
                     <section key={group} aria-label={group}
                         className={compact ? "mt-2 border-t border-slate-200 pt-2 first:mt-0 first:border-0 first:pt-0" : "mt-5 first:mt-0"}>
                         {!compact && <h2 className="mb-1 px-3 text-[11px] font-semibold tracking-widest text-slate-600 uppercase">{group}</h2>}
-                        {Object.keys(links).map(item)}
+                        {Object.keys(links).map(id => id === "target" && !target ? null : item(id))}
                     </section>
                 ))}
             </nav>
@@ -591,7 +594,7 @@ const filteredPages = [
 
 function App() {
     const [hash, route] = useState(location.hash.slice(1));
-    const [{ path: configPath = "", state: runState, demo }, selectConfig] = useState({});
+    const [{ path: configPath = "", state: runState, demo, target }, selectConfig] = useState({});
     const [draftPath, setDraftPath] = useState("");
     const [simulationRefresh, refreshSimulation] = useState(0);
     const [filters, setFilters] = useState({ minutes: "1" });
@@ -600,7 +603,8 @@ function App() {
     }));
     const query = new URLSearchParams(filters).toString();
     const path =
-        Object.hasOwn(pages, hash) ||
+        (Object.hasOwn(pages, hash) && (hash !== "target" || target)) ||
+        (target && /^target\/\d+$/.test(hash)) ||
         hash.startsWith("docs/") ||
         /^overview\?minutes=(1|5|15|60|360)$/.test(hash) ||
         hash.startsWith("report?") ||
@@ -648,8 +652,17 @@ function App() {
     }, []);
     return (
         <>
-            <Sidebar page={page} counts={counts} />
+            <Sidebar target={target} page={page} counts={counts} />
             <main className="space-y-4 px-3 sm:space-y-5 pt-5 pb-16 wrap-anywhere sm:px-8 md:pt-7 xl:px-14">
+                {target && (
+                    <aside aria-label="Simulation notice" className="flex items-start gap-3 rounded-xl border border-amber-600/40 bg-amber-600/10 px-4 py-3 text-amber-800">
+                        <TriangleAlert aria-hidden="true" size={18} className="mt-0.5 shrink-0" />
+                        <p>
+                            <strong>Simulated TransJakarta API.</strong>{" "}
+                            Entropy sends requests to a local replica. This demo has no connection to TransJakarta’s official systems. Do not use it for travel planning.
+                        </p>
+                    </aside>
+                )}
                 <SimulationControls
                     world={stream.data.world}
                     onSelection={selectConfig}
@@ -665,7 +678,7 @@ function App() {
                         change={setFilters}
                     />
                 )}
-                {page === "docs" ? <Docs path={path} /> : !configPath ? null : page === "configuration" ? (
+                {page === "docs" ? <Docs path={path} /> : !configPath ? null : page === "target" ? <Target key={path} visitor={path.split("/")[1]} /> : page === "configuration" ? (
                     <Configuration
                         key={draftPath || configPath}
                         current={draftPath || configPath}
@@ -721,7 +734,7 @@ function App() {
                         )}
                     </section>
                 ) : page === "live" || Object.hasOwn(groups.Visitors, page) ? (
-                    <Explorer key={viewKey} page={page} path={path} heading={heading}
+                    <Explorer target={target} key={viewKey} page={page} path={path} heading={heading}
                         stream={stream} health={health} filters={filtered ? filters : undefined} />
                 ) : (
                     <>

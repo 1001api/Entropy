@@ -2,9 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	sim "entropy/internal/simulation"
+	"entropy/internal/transit"
 )
 
 func TestDemo(t *testing.T) {
@@ -29,7 +34,7 @@ func TestDemo(t *testing.T) {
 			t.Fatalf("unexpected demo config %d %g %s", c.Size, c.Scale, c.BaseURL)
 		}
 	}
-	check(localTransit, 5000, 1)
+	check(localTransit, 10_000, 1)
 	t.Setenv("DEMO_POPULATION", "100")
 	t.Setenv("DEMO_TIME_SCALE", "2")
 	check("https://example.test", 100, 2)
@@ -59,5 +64,36 @@ func TestDemo(t *testing.T) {
 	t.Setenv("DEMO_POPULATION", "0")
 	if _, err := demoConfig(template, localTransit); err == nil {
 		t.Fatal("accepted zero population")
+	}
+}
+
+func TestTargetFeed(t *testing.T) {
+	var feed targetFeed
+	h := feed.wrap(transit.Handler(t.TempDir()))
+	r := httptest.NewRequest("GET", "/stops/monas/arrivals?token=secret", nil)
+	r.Header.Set("Authorization", "secret")
+	done := feed.observe(r, &sim.User{ID: 17, Persona: "students"}, "transit.stop_arrivals")
+	defer done()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	events, total := feed.batch(0)
+	if total != 1 || len(events) != 1 {
+		t.Fatal(events)
+	}
+	e := events[0]
+	if e.ID != r.Header.Get(traceHeader) || e.Visitor != 17 || e.Path != "/stops/monas/arrivals" || e.Status != 200 || e.Response["wait_minutes"] == nil || e.Bytes != w.Body.Len() || e.MS <= 0 {
+		t.Fatal(e)
+	}
+	data, _ := json.Marshal(events)
+	if strings.Contains(string(data), "secret") {
+		t.Fatal("private request data exposed")
+	}
+	if delta, _ := feed.batch(total); len(delta) != 0 {
+		t.Fatal("duplicate event")
+	}
+	feed.total = len(feed.recent) + 1
+	if rows, _ := feed.batch(0); len(rows) != len(feed.recent) || rows[len(rows)-1].ID != e.ID {
+		t.Fatal("ring ordering")
 	}
 }

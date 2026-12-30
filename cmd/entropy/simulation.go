@@ -56,6 +56,9 @@ func simulationHandler(ctx context.Context, o options) *simulation {
 	s.view, s.disconnect = context.WithCancel(ctx)
 	mux.HandleFunc("GET /api/simulation", s.control)
 	mux.HandleFunc("GET /api/runs", s.runHistory)
+	if o.target != nil {
+		mux.Handle("GET /api/target", o.target)
+	}
 	if o.demo {
 		mux.HandleFunc("GET /", s.page)
 	} else {
@@ -119,6 +122,7 @@ func (s *simulation) control(w http.ResponseWriter, r *http.Request) {
 	status := map[string]any{"state": s.state, "world": s.opts.world, "path": s.path, "configs": paths, "locked": s.locked()}
 	if s.opts.demo && s.db != nil {
 		status["demo"] = s.db.Population
+		status["target"] = s.opts.target != nil
 	}
 	if s.failure != nil {
 		status["error"] = s.failure.Error()

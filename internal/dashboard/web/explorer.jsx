@@ -472,7 +472,7 @@ function Details({ e }) {
   )
 }
 
-function Inspector({ stack, set, open, stream }) {
+function Inspector({ target, stack, set, open, stream }) {
   const dialog = useRef()
   const { type, ...e } = stack.at(-1)
   useEffect(() => {
@@ -517,6 +517,7 @@ function Inspector({ stack, set, open, stream }) {
           hidden={i !== stack.length - 1}
           className="h-[calc(100dvh-72px)] space-y-5 overflow-auto p-5"
         >
+          {target && item.user_id && <a className={link} href={'#target/'+item.user_id}>View recent HTTP requests for visitor #{item.user_id}</a>}
           {item.type !== 'Visitor' && item.type !== 'Following' && (
             <div className={controls}>
               <button className={button} onClick={() => open(person(item.user_id))}>
@@ -767,7 +768,7 @@ function Live({ stream, follow, open, inspecting }) {
   )
 }
 
-export function Explorer({ page, path, heading, stream, health, filters }) {
+export function Explorer({ target, page, path, heading, stream, health, filters }) {
   const live = page === 'live',
     people = page === 'users',
     events = page === 'events'
@@ -897,7 +898,7 @@ export function Explorer({ page, path, heading, stream, health, filters }) {
         )}
       </div>
       {!!stack.length && (
-        <Inspector
+        <Inspector target={target}
           stream={stream}
           stack={stack}
           open={open}

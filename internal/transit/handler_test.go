@@ -15,7 +15,7 @@ import (
 
 func TestTimetable(t *testing.T) {
 	now := time.Date(2026, 3, 2, 8, 2, 30, 0, jakarta)
-	if len(routes) != 14 || headway(now) != 5 || headway(now.Add(-6*time.Hour)) != 20 || headway(now.AddDate(0, 0, 5)) != 12 {
+	if len(routes) != 15 || headway(now) != 5 || headway(now.Add(-6*time.Hour)) != 20 || headway(now.AddDate(0, 0, 5)) != 12 {
 		t.Fatal("service levels")
 	}
 	for _, v := range routes {
@@ -43,6 +43,16 @@ func TestTimetable(t *testing.T) {
 	for _, a := range arrivals("blok-m", now) {
 		if a.Route != "1" || a.Destination != "kota" {
 			t.Fatal(a)
+		}
+	}
+	if ids := serving("swadarma"); !slices.Equal(ids, []string{"13", "13B"}) {
+		t.Fatal("shared corridor 13 stop", ids)
+	}
+	for id, endpoints := range map[string][2]string{"13": {"ciledug", "tegal-mampang"}, "13B": {"puri-beta", "pancoran"}} {
+		if !slices.ContainsFunc(arrivals(endpoints[0], now), func(a arrival) bool {
+			return a.Route == id && a.Destination == endpoints[1]
+		}) {
+			t.Fatal("missing direct service", id, endpoints)
 		}
 	}
 	path := plan("blok-m", "jis", now)

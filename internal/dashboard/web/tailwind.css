@@ -192,3 +192,22 @@ body:has(.sidebar-drawer[open]) {
   output { @apply block border-t border-slate-200 pt-3 text-base; }
   small { @apply block text-sm leading-6 text-slate-600; }
 }
+
+.trace-line {
+  @apply relative h-px flex-1 bg-current;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trace-line::after {
+    content: "";
+    @apply absolute -top-0.5 size-1.5 rounded-full bg-current opacity-0;
+    animation: packet 420ms ease-out;
+  }
+  .trace-line.returning::after {
+    animation-direction: reverse;
+    animation-delay: 420ms;
+  }
+  @keyframes packet {
+    from { left: 0; opacity: 1; }
+    to { left: 99%; opacity: 1; }
+  }
+}

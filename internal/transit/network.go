@@ -3,6 +3,7 @@ package transit
 import (
 	"fmt"
 	"iter"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ var routes = []route{
 	corridor("6", "Ragunan – Galunggung", 44, "ragunan tegal-mampang kuningan rasuna-said galunggung"),
 	corridor("2", "Pulo Gadung – Monas", 68, "pulo-gadung pulomas senen gambir monas"),
 	corridor("3", "Kalideres – Monas", 62, "kalideres rawa-buaya grogol harmoni monas"),
-	corridor("13", "Ciledug – Tegal Mampang", 51, "ciledug puri-beta kebayoran asean tendean tegal-mampang"),
+	corridor("13", "Ciledug – Tegal Mampang", 51, "ciledug puri-beta swadarma kebayoran asean tendean tegal-mampang"),
 	corridor("4", "Pulo Gadung – Galunggung", 50, "pulo-gadung pemuda matraman manggarai galunggung"),
 	corridor("5", "Kampung Melayu – Ancol", 48, "kampung-melayu matraman senen budi-utomo ancol"),
 	corridor("7", "Kampung Melayu – Kampung Rambutan", 43, "kampung-melayu cawang pgc pasar-rebo kampung-rambutan"),
@@ -40,6 +41,7 @@ var routes = []route{
 	corridor("11", "Pulo Gebang – Kampung Melayu", 45, "pulo-gebang walikota-jakarta-timur jatinegara kampung-melayu"),
 	corridor("12", "Pluit – Tanjung Priok", 56, "pluit kota ancol sunter tanjung-priok"),
 	corridor("14", "Jakarta International Stadium – Senen", 39, "jis sunter kemayoran senen"),
+	corridor("13B", "Puri Beta – Pancoran", 55, "puri-beta swadarma kebayoran asean tendean pancoran"),
 }
 
 func find(id string) (route, bool) {
@@ -208,4 +210,37 @@ func plan(from, to string, now time.Time) []leg {
 		}
 	}
 	return best[to]
+}
+
+// Network exposes only public service data from the same timetable as the API.
+func Network() []map[string]any {
+	now := time.Now().In(jakarta)
+	var lines []map[string]any
+	for _, v := range routes {
+		var buses []float64
+		for b := range runs(v, now) {
+			if b.start.After(now) {
+				continue
+			}
+			p := float64(now.Sub(b.start)) / float64(b.duration)
+			if b.Direction == "inbound" {
+				p = 1 - p
+			}
+			buses = append(buses, p)
+		}
+		lines = append(lines, object{"id": v.ID, "name": v.Name, "stops": v.Stops, "buses": buses, "alert": disrupted(v, now)})
+	}
+	return lines
+}
+
+// PublicPath substitutes only known corridor and station identifiers.
+func PublicPath(r *http.Request) string {
+	_, path, _ := strings.Cut(r.Pattern, " ")
+	if v, ok := find(r.PathValue("id")); ok {
+		path = strings.Replace(path, "{id}", v.ID, 1)
+	}
+	if stop := r.PathValue("stop"); stop != "" && len(serving(stop)) > 0 {
+		path = strings.Replace(path, "{stop}", stop, 1)
+	}
+	return path
 }
