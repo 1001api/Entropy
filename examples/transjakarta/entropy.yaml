@@ -102,6 +102,8 @@ features:
       choose_route:
         method: GET
         path: /routes/${session.routes.preferred}
+        outcomes:
+          route_closed: {status: 422, clear: [session.routes]}
         category: discovery
         weight: 8
         cooldown: 2m
@@ -115,6 +117,8 @@ features:
       recent:
         method: GET
         path: /routes/${memory.recent.random}
+        outcomes:
+          route_closed: {status: 422, clear: [session.routes]}
         category: consumption
         weight: 4
         requires: {session.route_id: {exists: false}}
@@ -125,6 +129,8 @@ features:
       favorite:
         method: GET
         path: /routes/${memory.favorite}
+        outcomes:
+          route_closed: {status: 422, clear: [session.routes]}
         category: consumption
         weight: 12
         requires: {session.route_id: {exists: false}}
@@ -161,10 +167,15 @@ features:
             capture: {session.interchange: $.interchange}
           - method: GET
             path: /stops/${session.origin}/arrivals
-            capture: {session.wait: $.wait_minutes}
             outcomes:
+              no_service:
+                status: 200
+                when: {$.wait_minutes: {exists: false}}
+                clear: [session.wait]
               success:
                 status: 200
+                when: {$.wait_minutes: {exists: true}}
+                capture: {session.wait: $.wait_minutes}
                 metrics:
                   arrival_checks: {increment: 1}
                   wait_minutes: {add: $.wait_minutes}
@@ -176,6 +187,8 @@ features:
         steps:
           - method: GET
             path: /routes/${session.route_id}
+            outcomes:
+              route_closed: {status: 422, clear: [session.routes]}
             capture: {session.candidates: $.stop_ids}
             remove: {session.candidates: $.origin}
           - method: GET
@@ -201,6 +214,7 @@ features:
               session.fare: $.fare_idr
               session.duration: $.duration_minutes
             outcomes:
+              no_connection: {status: 422}
               success:
                 status: 200
                 metrics:
@@ -219,6 +233,7 @@ features:
         modifiers:
           - {when: {time.activity: {eq: commute}}, multiply: 3}
         outcomes:
+          no_connection: {status: 422}
           success:
             status: 200
             capture:
@@ -254,6 +269,10 @@ features:
             metrics:
               tickets: {increment: 1}
               fares_idr: {add: $.ticket.fare_idr}
+          no_connection:
+            status: 422
+            when: {$.code: {eq: NO_CONNECTION}}
+            clear: [session.destination, session.fare]
           low_balance:
             status: 422
             when: {$.code: {eq: LOW_BALANCE}}

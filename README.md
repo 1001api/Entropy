@@ -113,6 +113,8 @@ New projects use `entropy.yaml` and store their world in `.entropy/`. To resume 
 
 The [scenario](examples/transjakarta/entropy.yaml) uses the endpoints of [TransJakarta’s 14 numbered BRT corridors](https://transjakarta.co.id/routes) plus route 13B (Puri Beta – Pancoran) and a reduced set of interchange stops. The [sample server](internal/transit/) generates all trips locally. Stop sequences, service levels, incidents, rider preferences and fares are illustrative. No live feeds, real payments or operator accounts are involved.
 
+**Service hours (WIB).** All 14 numbered corridors run around the clock. During [AMARI service](https://news.detik.com/berita/d-7705774/kode-rute-bus-amari-transj-berubah-mulai-1-januari-2025-cek-infonya) from 22:00 to 05:00, corridor 13 runs between Puri Beta and Tegal Mampang in both directions. Daytime trips extend to Ciledug. The demo approximates 13B departures as 05:00 to before 22:00. Buses already underway finish their original trips. The simulated overnight intervals are 15 minutes on corridor 1 and 20 minutes elsewhere. The API and map use Jakarta wall time even when rider simulation runs faster.
+
 **Follow a rider.** Open Behavior → Visitor journeys. A new visitor can read service conditions or browse routes. A returning rider can open a favorite or revisit a recent corridor. The selected corridor determines the origin and available destinations. After 15:00 Jakarta time, the example suggests the reverse direction. Some destinations require a transfer. Riders may leave at any decision, including before signing in or paying.
 
 | What to look for | How the sample works |

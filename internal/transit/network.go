@@ -68,9 +68,28 @@ func peak(t time.Time) bool {
 	return t.Weekday() != time.Sunday && t.Weekday() != time.Saturday && (h >= 7 && h < 9 || h >= 17 && h < 20)
 }
 
+func overnight(t time.Time) bool { return t.Hour() < 5 || t.Hour() >= 22 }
+
+// Service is determined at departure. A zero interval means no new trips.
+func (v route) service(t time.Time) (route, int) {
+	if overnight(t) {
+		switch v.ID {
+		case "13B":
+			return v, 0
+		case "13":
+			v.From, v.Name = "Puri Beta", "Puri Beta – Tegal Mampang"
+			v.Stops = v.Stops[1:]
+			v.Minutes = 43
+		case "1":
+			return v, 15
+		}
+	}
+	return v, headway(t)
+}
+
 func headway(t time.Time) int {
 	switch {
-	case t.Hour() < 5 || t.Hour() >= 22:
+	case overnight(t):
 		return 20
 	case peak(t):
 		return 5
@@ -105,13 +124,19 @@ func (b trip) at(i int) time.Time {
 // Once a bus leaves, changes to headway or traffic cannot move it backwards.
 func runs(v route, now time.Time) iter.Seq[trip] {
 	return func(yield func(trip) bool) {
-		for _, direction := range []string{"outbound", "inbound"} {
-			stops := v.Stops
-			if direction == "inbound" {
-				stops = slices.Clone(stops)
-				slices.Reverse(stops)
+		inbound := slices.Clone(v.Stops)
+		slices.Reverse(inbound)
+		for start := now.Truncate(time.Hour).Add(-2 * time.Hour); !start.After(now.Add(time.Hour)); {
+			line, interval := v.service(start)
+			if interval == 0 {
+				start = start.Truncate(time.Hour).Add(time.Hour)
+				continue
 			}
-			for start := now.Truncate(time.Hour).Add(-2 * time.Hour); !start.After(now.Add(60 * time.Minute)); start = start.Add(time.Duration(headway(start)) * time.Minute) {
+			for _, direction := range []string{"outbound", "inbound"} {
+				stops := line.Stops
+				if direction == "inbound" {
+					stops = inbound[:len(stops)]
+				}
 				delay, load := 0, "seats"
 				if peak(start) {
 					delay, load = 6, "standing"
@@ -120,11 +145,12 @@ func runs(v route, now time.Time) iter.Seq[trip] {
 					delay += 12
 					load = "crowded"
 				}
-				b := trip{v.ID, direction, stops[len(stops)-1], load, delay, start, time.Duration(v.Minutes+delay) * time.Minute, stops}
+				b := trip{v.ID, direction, stops[len(stops)-1], load, delay, start, time.Duration(line.Minutes+delay) * time.Minute, stops}
 				if b.at(len(stops)-1).After(now) && !yield(b) {
 					return
 				}
 			}
+			start = start.Add(time.Duration(interval) * time.Minute)
 		}
 	}
 }
@@ -149,6 +175,9 @@ func arrivals(stop string, now time.Time) []arrival {
 		}
 		for b := range runs(v, now) {
 			i := slices.Index(b.stops, stop)
+			if i < 0 {
+				continue
+			}
 			at := b.at(i)
 			if i == len(b.stops)-1 || at.Before(now) || at.After(now.Add(time.Hour)) {
 				continue
@@ -190,6 +219,9 @@ func plan(from, to string, now time.Time) []leg {
 			}
 			for b := range runs(v, ready) {
 				j := slices.Index(b.stops, stop)
+				if j < 0 {
+					continue
+				}
 				dep := b.at(j)
 				if dep.Before(ready) {
 					continue
@@ -214,9 +246,13 @@ func plan(from, to string, now time.Time) []leg {
 
 // Network exposes only public service data from the same timetable as the API.
 func Network() []map[string]any {
-	now := time.Now().In(jakarta)
+	return network(time.Now().In(jakarta))
+}
+
+func network(now time.Time) []map[string]any {
 	var lines []map[string]any
 	for _, v := range routes {
+		line, interval := v.service(now)
 		var buses []float64
 		for b := range runs(v, now) {
 			if b.start.After(now) {
@@ -226,9 +262,22 @@ func Network() []map[string]any {
 			if b.Direction == "inbound" {
 				p = 1 - p
 			}
-			buses = append(buses, p)
+			// Keep the full line while a daytime bus is still serving Ciledug.
+			if len(b.stops) > len(line.Stops) {
+				line = v
+			}
+			buses = append(buses, (1-p)*float64(len(b.stops)-1))
 		}
-		lines = append(lines, object{"id": v.ID, "name": v.Name, "stops": v.Stops, "buses": buses, "alert": disrupted(v, now)})
+		if len(buses) == 0 {
+			continue
+		}
+		for i, remaining := range buses {
+			buses[i] = 1 - remaining/float64(len(line.Stops)-1)
+		}
+		if interval == 0 {
+			line.Name += " (last trips)"
+		}
+		lines = append(lines, object{"id": v.ID, "name": line.Name, "stops": line.Stops, "buses": buses, "alert": disrupted(v, now)})
 	}
 	return lines
 }

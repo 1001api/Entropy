@@ -50,10 +50,14 @@ func handler(dir string, clock func() time.Time) http.Handler {
 		now := clock()
 		out := []object{}
 		for _, v := range routes {
+			v, interval := v.service(now)
+			if interval == 0 {
+				continue
+			}
 			out = append(out, object{
 				"id": v.ID, "name": v.Name, "from": v.From, "to": v.To,
 				"stops": len(v.Stops), "duration_minutes": v.Minutes,
-				"sample_stop": v.Stops[0], "headway_minutes": headway(now),
+				"sample_stop": v.Stops[0], "headway_minutes": interval,
 			})
 		}
 		send(w, 200, object{"routes": out})
@@ -64,8 +68,14 @@ func handler(dir string, clock func() time.Time) http.Handler {
 			failure(w, 404, "UNKNOWN_ROUTE")
 			return
 		}
+		now := clock()
+		v, interval := v.service(now)
+		if interval == 0 {
+			failure(w, 422, "ROUTE_CLOSED")
+			return
+		}
 		stops := slices.Clone(v.Stops)
-		if clock().Hour() >= 15 {
+		if now.Hour() >= 15 {
 			slices.Reverse(stops)
 		}
 		destinations := slices.Clone(stops[1:])
@@ -117,11 +127,21 @@ func handler(dir string, clock func() time.Time) http.Handler {
 			failure(w, 404, "UNKNOWN_STOP")
 			return
 		}
+		now := clock()
+		ids = slices.DeleteFunc(ids, func(id string) bool {
+			v, _ := find(id)
+			line, interval := v.service(now)
+			return interval == 0 || !slices.Contains(line.Stops, stop)
+		})
 		send(w, 200, object{"id": stop, "routes": ids, "interchange": len(ids) > 1})
 	})
 	mux.HandleFunc("GET /stops/{stop}/arrivals", func(w http.ResponseWriter, r *http.Request) {
 		stop := r.PathValue("stop")
 		list := arrivals(stop, clock())
+		if len(list) == 0 && len(serving(stop)) > 0 {
+			send(w, 200, object{"stop": stop, "arrivals": []arrival{}})
+			return
+		}
 		if len(list) == 0 {
 			failure(w, 404, "UNKNOWN_STOP")
 			return
@@ -151,7 +171,7 @@ func handler(dir string, clock func() time.Time) http.Handler {
 		status := "normal"
 		if peak(now) {
 			status = "busy"
-		} else if headway(now) == 20 {
+		} else if overnight(now) {
 			status = "overnight"
 		}
 		alerts := []object{}
