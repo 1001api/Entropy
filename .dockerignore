@@ -4,6 +4,7 @@
 !cmd/
 !internal/
 !examples/transjakarta/entropy.yaml
+internal/dashboard/web/dist
 **/node_modules
 **/.entropy
 **/*.bak
