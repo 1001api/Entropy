@@ -48,6 +48,7 @@ func Classify(status int, matched string) string {
 
 func request(ctx context.Context, c *config.Config, u *User, name string, a config.Action) (*http.Request, error) {
 	vars := u.inputs(c)
+	defer draws.Put(vars["rng"])
 	p, e := config.Resolve(a.Path, vars)
 	if e != nil {
 		return nil, e
@@ -255,7 +256,7 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 		u.LastStep = time.Now().In(c.Zone)
 	}
 	if name == "wait" {
-		return Result{Outcome: "wait", Success: true, Delay: 5*time.Minute + time.Duration(u.rng().Int63n(int64(10*time.Minute)))}, nil
+		return Result{Outcome: "wait", Success: true, Delay: 5*time.Minute + u.jitter(10*time.Minute)}, nil
 	}
 	if name == "wake" {
 		u.VisitStart = u.LastStep
@@ -350,7 +351,9 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 	if step > 0 {
 		timing = c.Actions[name].ThinkTime
 	}
-	result.Delay = thinkTime(u.rng().NormFloat64(), u.trait("impulsiveness"), attention, c.Model(), timing)
+	rng := u.rng()
+	defer draws.Put(rng)
+	result.Delay = thinkTime(rng.NormFloat64(), u.trait("impulsiveness"), attention, c.Model(), timing)
 	if result.Success && timing != nil && timing.From != "" {
 		result.Delay += timing.Extra(data)
 	}

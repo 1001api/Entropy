@@ -10,6 +10,7 @@ import (
 	randv2 "math/rand/v2"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"entropy/internal/config"
@@ -51,9 +52,25 @@ func (u *User) UnmarshalJSON(b []byte) error {
 	return config.DecodeJSON(b, (*state)(u))
 }
 
+var draws = sync.Pool{New: func() any { return mathrand.New(mathrand.NewSource(1)) }}
+
 func (u *User) rng() *mathrand.Rand {
 	u.Draw++
-	return mathrand.New(mathrand.NewSource(int64(randv2.NewPCG(uint64(u.Seed), uint64(u.Draw)).Uint64())))
+	r := draws.Get().(*mathrand.Rand)
+	r.Seed(int64(randv2.NewPCG(uint64(u.Seed), uint64(u.Draw)).Uint64()))
+	return r
+}
+
+func (u *User) uniform() float64 {
+	r := u.rng()
+	defer draws.Put(r)
+	return r.Float64()
+}
+
+func (u *User) jitter(d time.Duration) time.Duration {
+	r := u.rng()
+	defer draws.Put(r)
+	return time.Duration(r.Int63n(int64(d)))
 }
 
 func origin(c *config.Config) string {
@@ -70,6 +87,7 @@ func NewUser(c *config.Config, id, seed int64) (User, error) {
 	}
 	u := User{ID: id, Seed: seed ^ id, Origin: origin(c), Progress: Progress{History: map[string]time.Time{}}, Blocked: map[string]bool{}}
 	r := u.rng()
+	defer draws.Put(r)
 	u.WakeHour = 6 + r.Intn(4)
 	u.BedHour = 21 + r.Intn(3)
 	traits := map[string]any{}

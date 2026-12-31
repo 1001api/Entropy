@@ -203,7 +203,7 @@ func (d *dashboard) localPage(ctx context.Context, path string, id int64, grain 
 		now := time.Now()
 		running := d.local.Runtime.Workers.Load() > 0
 		var overdue, blocked, active, inactive, restricted, churned int
-		var oldest, lag any
+		var oldest, lag, p99 any
 		var delay time.Duration
 		err = scan(ctx, d.local, "u", func(u store.LocalUser) bool {
 			switch path {
@@ -243,16 +243,20 @@ func (d *dashboard) localPage(ctx context.Context, path string, id int64, grain 
 			return true
 		})
 		if path == "health" && err == nil {
-			var peak time.Duration
+			var lags []time.Duration
 			err = scan(ctx, d.local, "e", func(e metrics.Event) bool {
 				if e.Wall.Before(now.Add(-time.Minute)) {
 					return false
 				}
-				peak = max(peak, e.Lag)
-				lag = peak.Seconds() * 1000
+				lags = append(lags, e.Lag)
 				return true
 			})
-			add(row{"active": active, "inactive": inactive, "churned": churned, "restricted": restricted, "blocked": blocked, "overdue": overdue, "oldest_delay": oldest, "max_lag_ms": lag})
+			if n := len(lags); n > 0 {
+				slices.Sort(lags)
+				p99 = lags[(99*n-1)/100].Seconds() * 1000
+				lag = lags[n-1].Seconds() * 1000
+			}
+			add(row{"p99_lag_ms": p99, "active": active, "inactive": inactive, "churned": churned, "restricted": restricted, "blocked": blocked, "overdue": overdue, "oldest_delay": oldest, "max_lag_ms": lag})
 		}
 	case "sessions":
 		err = scan(ctx, d.local, "s", func(s store.LocalSession) bool {
