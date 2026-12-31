@@ -11,9 +11,10 @@ import (
 )
 
 type Engine struct {
-	Config *config.Config
-	World  store.World
-	HTTP   *http.Client
+	Config  *config.Config
+	World   store.World
+	HTTP    *http.Client
+	observe observeDispatch
 }
 
 func (w *Engine) execute(ctx context.Context, s *store.Step) error {

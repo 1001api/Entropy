@@ -27,16 +27,29 @@ type localVisitor struct {
 }
 
 func StartLocal(ctx context.Context, db *store.Local, c *config.Config, initial store.World) (*Worker, error) {
-	users := make([]localVisitor, c.Size)
+	return startLocal(ctx, db, c, initial, Workers, &http.Client{}, nil)
+}
+
+type observeDispatch func(context.Context, time.Time, time.Duration) context.Context
+
+func startLocal(ctx context.Context, db *store.Local, c *config.Config, initial store.World, count int, client *http.Client, observe observeDispatch) (*Worker, error) {
+	users := make([]resident, c.Size)
 	q := make(deadlines, 0, c.Size)
 	world, err := db.Prepare(ctx, c, initial, func(u *store.LocalUser, i *store.Intent) {
-		users[u.User.ID-1] = localVisitor{u, i}
+		v := &users[u.User.ID-1]
+		v.pending = i
+		v.store(u)
+		// A single active visitor must not pin the preparation chunk.
+		if v.user != nil {
+			copy := *u
+			v.user = &copy
+		}
 		q = append(q, event{userID: u.User.ID, generation: u.Generation, due: u.Due})
 	})
 	if err != nil {
 		return nil, err
 	}
-	engine := Engine{Config: c, World: world, HTTP: &http.Client{}}
+	engine := Engine{Config: c, World: world, HTTP: client, observe: observe}
 	dispatch, stop := context.WithCancel(ctx)
 	work, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	w := &Worker{World: world, Done: make(chan struct{}), Cancel: cancel}
@@ -64,11 +77,11 @@ func StartLocal(ctx context.Context, db *store.Local, c *config.Config, initial 
 	group.Go(func() { q.dispatch(dispatch, ready, completed) })
 	// Bound the backlog and drain already executed requests even after dispatch stops.
 	saves := make(chan store.LocalResult, 512)
-	db.Runtime.Workers.Store(Workers)
+	db.Runtime.Workers.Store(int64(count))
 	work = context.WithValue(work, simulation.InFlightKey{}, &db.Runtime.InFlight)
 	group.Go(func() { db.SampleRuntime(dispatch, saves) })
 	var workers sync.WaitGroup
-	for range Workers {
+	for range count {
 		workers.Go(func() {
 			for job := range ready {
 				if dispatch.Err() != nil {
@@ -76,7 +89,7 @@ func StartLocal(ctx context.Context, db *store.Local, c *config.Config, initial 
 				}
 				db.Processing(job.userID)
 				db.Runtime.Busy.Add(1)
-				result, err := engine.localStep(work, db, &users[job.userID-1], job)
+				result, err := engine.localStep(work, db, users[job.userID-1].load(), job)
 				db.Runtime.Busy.Add(-1)
 				if err != nil {
 					fail(err)
@@ -103,6 +116,7 @@ func StartLocal(ctx context.Context, db *store.Local, c *config.Config, initial 
 			}
 			for _, r := range batch {
 				u := r.User
+				users[u.User.ID-1].store(u)
 				if u.User.Churned {
 					continue
 				}
@@ -111,6 +125,7 @@ func StartLocal(ctx context.Context, db *store.Local, c *config.Config, initial 
 				case <-dispatch.Done():
 				}
 			}
+			clear(batch)
 		}
 	})
 	go func() { group.Wait(); stop(); cancel(); db.Runtime.Workers.Store(0); close(w.Done) }()
@@ -127,6 +142,9 @@ func (w *Engine) localStep(ctx context.Context, db *store.Local, v *localVisitor
 	e.UserID, e.Generation, e.SessionID = job.userID, job.generation, u.Session
 	e.Virtual = w.World.At(time.Now()).In(w.Config.Zone)
 	s.Choose(w.Config, job.due)
+	if w.observe != nil {
+		ctx = w.observe(ctx, job.due, e.Lag)
+	}
 	a := simulation.RequestAction(w.Config, e.Action, e.Step)
 	writing := simulation.IsWrite(a)
 	if v.pending != nil {

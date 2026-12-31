@@ -4,6 +4,7 @@ import (
 	"entropy/internal/config"
 	"entropy/internal/simulation"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -26,7 +27,7 @@ func (u *LocalUser) Appointment() Appointment {
 
 func (l *Local) Processing(id int64) {
 	l.stateMu.Lock()
-	l.schedule[id-1].Processing = true
+	l.writable(int(id - 1)).Processing = true
 	l.stateMu.Unlock()
 }
 
@@ -79,8 +80,51 @@ type DecisionCount struct {
 	Count  int
 }
 
-func (l *Local) Schedule() (World, *config.Config, []Appointment, []DecisionCount) {
-	l.stateMu.RLock()
-	defer l.stateMu.RUnlock()
-	return l.World, l.Config, slices.Clone(l.schedule), slices.Clone(l.decisions)
+const pageSize = 256
+
+// Schedule snapshots share immutable pages. Writers copy only the first time
+// they touch a page after a snapshot, without waiting for readers to finish.
+type Schedule struct {
+	pages   [][]Appointment
+	count   int
+	Release func()
+}
+
+func newSchedule(n int) Schedule {
+	s := Schedule{count: n}
+	for i := 0; i < n; i += pageSize {
+		s.pages = append(s.pages, make([]Appointment, min(pageSize, n-i)))
+	}
+	return s
+}
+
+func (s Schedule) Len() int                 { return s.count }
+func (s Schedule) At(i int) Appointment     { return s.pages[i/pageSize][i%pageSize] }
+func (s Schedule) set(i int, a Appointment) { s.pages[i/pageSize][i%pageSize] = a }
+
+func (l *Local) writable(i int) *Appointment {
+	page := i / pageSize
+	if l.readers > 0 && l.shared[page] {
+		l.schedule.pages[page] = slices.Clone(l.schedule.pages[page])
+		l.shared[page] = false
+	}
+	return &l.schedule.pages[page][i%pageSize]
+}
+
+// Call Release once the snapshot is no longer in use.
+func (l *Local) Schedule() (World, *config.Config, Schedule, []DecisionCount) {
+	l.stateMu.Lock()
+	defer l.stateMu.Unlock()
+	view := l.schedule
+	l.readers++
+	view.Release = sync.OnceFunc(func() {
+		l.stateMu.Lock()
+		l.readers--
+		l.stateMu.Unlock()
+	})
+	view.pages = slices.Clone(view.pages)
+	for i := range l.shared {
+		l.shared[i] = true
+	}
+	return l.World, l.Config, view, slices.Clone(l.decisions)
 }

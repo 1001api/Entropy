@@ -145,7 +145,7 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 	routine := c.RoutineAt(now, u.Persona, u.Seed)
 	if !u.Active {
 		u.Reason = "Busy with routine"
-		if v := routine.Availability; v != nil && *v < 1 && u.rng().Float64() >= *v {
+		if v := routine.Availability; v != nil && *v < 1 && u.uniform() >= *v {
 			return "wait"
 		}
 		if routine.Attention != nil && *routine.Attention == 0 {
@@ -194,6 +194,7 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 		return "leave"
 	}
 	r := u.rng()
+	defer draws.Put(r)
 	if r.Float64() >= u.continueChance(routine, c.Model().LeaveOdds) {
 		u.Reason = "Chose to leave"
 		return "leave"

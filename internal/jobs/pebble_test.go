@@ -143,8 +143,8 @@ func TestLocalBatchDrain(t *testing.T) {
 	defer db.Close()
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
-	// All first arrivals are due. With no actions each visitor wakes and leaves once.
-	c := &config.Config{Size: 600, Scale: 10, Zone: time.UTC}
+	// All first arrivals are due. Keep return visits outside the assertion window.
+	c := &config.Config{Size: 600, Scale: 10, Zone: time.UTC, Personas: []config.Persona{{Name: "burst", Share: 1, ReturnInterval: time.Hour}}}
 	w, err := StartLocal(ctx, db, c, store.World{Wall: time.Now().Add(-6 * time.Minute), Seed: 94, Virtual: time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)})
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestLocalBatchDrain(t *testing.T) {
 			}
 			if u.Generation >= 3 {
 				if u.Generation != 3 || u.Session != 0 || u.User.Active {
-					t.Fatalf("bad checkpoint for %d", id)
+					t.Fatalf("bad checkpoint for %d generation=%d session=%d active=%v", id, u.Generation, u.Session, u.User.Active)
 				}
 				break
 			}

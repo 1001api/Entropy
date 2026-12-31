@@ -27,6 +27,7 @@ import (
 type Local struct {
 	DB           *pebble.DB
 	temporary    string
+	staging      string
 	Population   int
 	World        World
 	Config       *config.Config
@@ -35,7 +36,9 @@ type Local struct {
 	stateMu      sync.RWMutex
 	resumeAt     time.Time
 	skip         bool
-	schedule     []Appointment
+	schedule     Schedule
+	shared       []bool
+	readers      int
 	decisions    []DecisionCount
 	resetOnStart bool
 }
@@ -115,6 +118,12 @@ func OpenLocal(root, name string, create, temporary bool) (*Local, error) {
 		return nil, fmt.Errorf("cannot open Pebble world (check path and active runs): %w", err)
 	}
 	l.DB = db
+	// Only the holder of the world lock may discard abandoned staging files.
+	l.staging = filepath.Join(dir, ".entropy-prepare")
+	if err := os.RemoveAll(l.staging); err != nil {
+		l.Close()
+		return nil, err
+	}
 	return l, nil
 }
 
@@ -341,8 +350,8 @@ func (l *Local) Save(results ...LocalResult) error {
 	l.stateMu.Lock()
 	for _, r := range results {
 		a := r.User.Appointment()
-		if a.ID > 0 && a.ID <= int64(len(l.schedule)) {
-			l.schedule[a.ID-1] = a
+		if a.ID > 0 && a.ID <= int64(l.schedule.Len()) {
+			*l.writable(int(a.ID - 1)) = a
 		}
 		if len(l.decisions) > 0 && !r.Event.Wall.IsZero() {
 			second := r.Event.Wall.Unix()
@@ -358,6 +367,33 @@ func (l *Local) Save(results ...LocalResult) error {
 	return nil
 }
 
+func (l *Local) loadChunk(ctx context.Context, c *config.Config, m localMeta, base int, visitors []LocalUser) error {
+	group, genCtx := errgroup.WithContext(ctx)
+	group.SetLimit(runtime.GOMAXPROCS(0))
+	for offset := 0; offset < len(visitors); offset += 128 {
+		group.Go(func() error {
+			end := min(offset+128, len(visitors))
+			if base < m.Count {
+				return l.readVisitors(genCtx, int64(base+offset+1), visitors[offset:end])
+			}
+			for i := offset; i < end; i++ {
+				if err := genCtx.Err(); err != nil {
+					return err
+				}
+				id := int64(base + i + 1)
+				u, err := simulation.NewUser(c, id, m.Seed)
+				if err != nil {
+					return err
+				}
+				due := m.Wall.Add(simulation.Delay(u.FirstVisit(c, m.Virtual), c.Scale))
+				visitors[i] = LocalUser{User: u, Generation: 1, Enabled: true, Due: due}
+			}
+			return nil
+		})
+	}
+	return group.Wait()
+}
+
 func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, schedule func(*LocalUser, *Intent)) (World, error) {
 	now := initial.Wall
 	l.stateMu.Lock()
@@ -369,7 +405,8 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 	if skip {
 		// Retry-After is a wall deadline and cannot be reached by jumping the simulation clock.
 		var next time.Time
-		for _, a := range l.schedule {
+		for i := range l.schedule.Len() {
+			a := l.schedule.At(i)
 			if !a.Churned && !a.Retry && (next.IsZero() || a.Due.Before(next)) {
 				next = a.Due
 			}
@@ -398,10 +435,6 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 	var activity Activity
 	if reset {
 		activity = Activity{Actions: map[string]int64{}, Visitors: []RecentVisitor{}}
-		// All world keys are ASCII. Delete them in the same batch as the new population.
-		if err := b.DeleteRange(nil, []byte{0xff}, nil); err != nil {
-			return World{}, err
-		}
 	} else {
 		if !m.History {
 			if err := l.indexHistory(ctx); err != nil {
@@ -422,118 +455,112 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 		m.Virtual = m.At(now)
 	}
 	m.Wall, m.Scale = now, c.Scale
-	// Generate independent identities and arrivals concurrently so early deadlines
-	// do not pile up behind startup. The world still commits in one batch.
-	appointments := make([]Appointment, c.Size)
-	fresh := make([]LocalUser, max(0, c.Size-m.Count))
-	group, genCtx := errgroup.WithContext(ctx)
-	group.SetLimit(runtime.GOMAXPROCS(0))
-	for offset := 0; offset < len(fresh); offset += 512 {
-		group.Go(func() error {
-			for i := offset; i < min(offset+512, len(fresh)); i++ {
-				if err := genCtx.Err(); err != nil {
-					return err
-				}
-				u, err := simulation.NewUser(c, int64(m.Count+i+1), m.Seed)
-				if err != nil {
-					return err
-				}
-				due := now.Add(simulation.Delay(u.FirstVisit(c, m.Virtual), c.Scale))
-				fresh[i] = LocalUser{User: u, Generation: 1, Enabled: true, Due: due}
-			}
-			return nil
-		})
-	}
-	if err := group.Wait(); err != nil {
+	staged := population{dir: l.staging}
+	defer staged.close()
+	appointments := newSchedule(c.Size)
+	intents, err := l.DB.NewIter(&pebble.IterOptions{LowerBound: []byte("i/"), UpperBound: []byte("i0")})
+	if err != nil {
 		return World{}, err
 	}
-	for i := range fresh {
-		u := &fresh[i]
-		if err := put(b, userKey("u", u.User.ID), u); err != nil {
-			return World{}, err
-		}
-		appointments[u.User.ID-1] = u.Appointment()
-		schedule(u, nil)
-	}
-	for id := int64(1); id <= int64(m.Count); id++ {
-		if err := ctx.Err(); err != nil {
-			return World{}, err
-		}
-		enabled := id <= int64(c.Size)
-		u, err := l.User(id)
-		if err != nil {
-			return World{}, err
-		}
-		if !enabled && !u.Enabled {
-			continue
-		}
-		u.User.Resume(c, m.Virtual)
-		if !enabled {
-			u.User.Leave()
-		}
-		if !u.User.Active && u.Session != 0 {
-			if err := u.session(b, &now); err != nil {
+	defer intents.Close()
+	intents.First()
+	// Publish new IDs first as before. Each range is sorted independently.
+	for _, ids := range [][2]int{{m.Count, c.Size}, {0, m.Count}} {
+		for base := ids[0]; base < ids[1]; base += 4096 {
+			visitors := make([]LocalUser, min(4096, ids[1]-base))
+			if err := l.loadChunk(ctx, c, m, base, visitors); err != nil {
 				return World{}, err
 			}
-		}
-		pending, err := l.Pending(id)
-		if err != nil {
-			return World{}, err
-		}
-		if pending != nil {
-			if pending.Generation != u.Generation {
-				return World{}, errors.New("mismatched Pebble intent generation")
-			}
-			if !u.User.Active || !pending.Matches(c, pending.Action) {
-				u.User.Block(pending.Action)
-				e := metrics.Event{UserID: id, Generation: u.Generation, SessionID: u.Session, Action: pending.Action, Step: pending.Step, Iteration: pending.Iteration, Method: simulation.RequestAction(c, pending.Action, pending.Step).Method, Endpoint: simulation.RequestAction(c, pending.Action, pending.Step).Path, Outcome: "uncertain", Wall: now, Virtual: m.Virtual}
-				if err := activity.recordLocal(b, e); err != nil {
+			for i := range visitors {
+				if err := ctx.Err(); err != nil {
 					return World{}, err
 				}
-				if err := b.Delete(userKey("i", id), nil); err != nil {
+				u := &visitors[i]
+				id := u.User.ID
+				if id > int64(m.Count) {
+					if err := staged.user(u); err != nil {
+						return World{}, err
+					}
+					appointments.set(int(id-1), u.Appointment())
+					schedule(u, nil)
+					continue
+				}
+				enabled := id <= int64(c.Size)
+				if !enabled && !u.Enabled {
+					continue
+				}
+				u.User.Resume(c, m.Virtual)
+				if !enabled {
+					u.User.Leave()
+				}
+				if !u.User.Active && u.Session != 0 {
+					if err := u.session(b, &now); err != nil {
+						return World{}, err
+					}
+				}
+				pending, err := nextIntent(intents, id)
+				if err != nil {
 					return World{}, err
 				}
-				pending = nil
+				if pending != nil {
+					if pending.Generation != u.Generation {
+						return World{}, errors.New("mismatched Pebble intent generation")
+					}
+					if !u.User.Active || !pending.Matches(c, pending.Action) {
+						u.User.Block(pending.Action)
+						e := metrics.Event{UserID: id, Generation: u.Generation, SessionID: u.Session, Action: pending.Action, Step: pending.Step, Iteration: pending.Iteration, Method: simulation.RequestAction(c, pending.Action, pending.Step).Method, Endpoint: simulation.RequestAction(c, pending.Action, pending.Step).Path, Outcome: "uncertain", Wall: now, Virtual: m.Virtual}
+						if err := activity.recordLocal(b, e); err != nil {
+							return World{}, err
+						}
+						if err := b.Delete(userKey("i", id), nil); err != nil {
+							return World{}, err
+						}
+						pending = nil
+					}
+				}
+				u.Enabled = enabled
+				if u.User.Churned {
+					if enabled {
+						appointments.set(int(id-1), u.Appointment())
+					}
+					if err := staged.user(u); err != nil {
+						return World{}, err
+					}
+					continue
+				}
+				if !resumeAt.IsZero() {
+					u.Due = u.Due.Add(pauseShift - advance)
+				}
+				if pending == nil {
+					u.Generation++
+				}
+				if pending != nil {
+					// Reuse the interrupted decision's random draw. Arrival would advance the sequence.
+					u.Due = now
+				} else if !resumeAt.IsZero() && !u.Due.After(now) {
+					u.Due = now
+				} else if !u.Due.After(now) {
+					u.Due = now.Add(simulation.Delay(u.User.Arrival(c, m.Virtual), c.Scale))
+				} else {
+					u.Due = now.Add(simulation.Delay(u.Due.Sub(now), c.Scale/oldScale))
+				}
+				if u.Retry.After(u.Due) {
+					u.Due = u.Retry
+				}
+				if err := staged.user(u); err != nil {
+					return World{}, err
+				}
+				if enabled {
+					if u.Session != 0 {
+						open++
+					}
+					appointments.set(int(id-1), u.Appointment())
+					schedule(u, pending)
+				}
 			}
 		}
-		u.Enabled = enabled
-		if u.User.Churned {
-			if enabled {
-				appointments[id-1] = u.Appointment()
-			}
-			if err := put(b, userKey("u", id), &u); err != nil {
-				return World{}, err
-			}
-			continue
-		}
-		if !resumeAt.IsZero() {
-			u.Due = u.Due.Add(pauseShift - advance)
-		}
-		if pending == nil {
-			u.Generation++
-		}
-		if pending != nil {
-			// Reuse the interrupted decision's random draw. Arrival would advance the sequence.
-			u.Due = now
-		} else if !resumeAt.IsZero() && !u.Due.After(now) {
-			u.Due = now
-		} else if !u.Due.After(now) {
-			u.Due = now.Add(simulation.Delay(u.User.Arrival(c, m.Virtual), c.Scale))
-		} else {
-			u.Due = now.Add(simulation.Delay(u.Due.Sub(now), c.Scale/oldScale))
-		}
-		if u.Retry.After(u.Due) {
-			u.Due = u.Retry
-		}
-		if err := put(b, userKey("u", id), &u); err != nil {
+		if err := staged.finish(); err != nil {
 			return World{}, err
-		}
-		if enabled {
-			if u.Session != 0 {
-				open++
-			}
-			appointments[id-1] = u.Appointment()
-			schedule(&u, pending)
 		}
 	}
 	if err := put(b, []byte("activity"), activity); err != nil {
@@ -546,7 +573,7 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 	if err := ctx.Err(); err != nil {
 		return World{}, err
 	}
-	if err := b.Commit(pebble.Sync); err != nil {
+	if err := staged.commit(ctx, l.DB, b, reset); err != nil {
 		return World{}, err
 	}
 	l.stateMu.Lock()
@@ -554,6 +581,7 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 		l.Runtime = Runtime{}
 	}
 	l.schedule = appointments
+	l.shared = make([]bool, len(appointments.pages))
 	if reset || l.decisions == nil {
 		l.decisions = make([]DecisionCount, HistorySeconds)
 	}
@@ -571,31 +599,33 @@ func (l *Local) Reconcile(ctx context.Context) error {
 	}
 	b := l.DB.NewBatch()
 	defer b.Close()
+	staged := population{dir: l.staging}
+	defer staged.close()
 	now := time.Now()
-	for id := int64(1); id <= int64(m.Count); id++ {
-		if err := ctx.Err(); err != nil {
+	for base := 0; base < m.Count; base += 128 {
+		visitors := make([]LocalUser, min(128, m.Count-base))
+		if err := l.readVisitors(ctx, int64(base+1), visitors); err != nil {
 			return err
 		}
-		u, err := l.User(id)
-		if err != nil {
-			return err
-		}
-		u.User.Reconcile()
-		u.Generation++
-		u.Due, u.Retry = now, now
-		if u.Session != 0 {
-			if err := u.session(b, &now); err != nil {
+		for i := range visitors {
+			u := &visitors[i]
+			u.User.Reconcile()
+			u.Generation++
+			u.Due, u.Retry = now, now
+			if u.Session != 0 {
+				if err := u.session(b, &now); err != nil {
+					return err
+				}
+			}
+			if err := staged.user(u); err != nil {
+				return err
+			}
+			if err := b.Delete(userKey("i", u.User.ID), nil); err != nil {
 				return err
 			}
 		}
-		if err := put(b, userKey("u", id), &u); err != nil {
-			return err
-		}
-		if err := b.Delete(userKey("i", id), nil); err != nil {
-			return err
-		}
 	}
-	return b.Commit(pebble.Sync)
+	return staged.commit(ctx, l.DB, b, false)
 }
 
 func (l *Local) Unblock(id int64, action string) error {
