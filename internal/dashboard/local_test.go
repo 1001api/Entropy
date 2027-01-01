@@ -3,6 +3,8 @@ package dashboard
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -255,6 +257,83 @@ func TestChurnedSchedule(t *testing.T) {
 	prepare()
 	if u == nil || u.User.Churned {
 		t.Fatal("still churned after reconciliation")
+	}
+}
+
+func TestSchedulePages(t *testing.T) {
+	db, err := store.OpenLocal(t.TempDir(), "pages", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	c := &config.Config{Size: 513, Zone: time.UTC, Scale: 1}
+	_, err = db.Prepare(t.Context(), c, store.World{}, func(*store.LocalUser, *store.Intent) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, snapshot, _ := db.Schedule()
+	defer snapshot.Release()
+	db.Processing(257)
+	_, _, current, _ := db.Schedule()
+	defer current.Release()
+	if snapshot.At(256).Processing || !current.At(256).Processing {
+		t.Fatal("unstable snapshot")
+	}
+	ids := make([]int, snapshot.Len())
+	for i := range ids {
+		ids[i] = i
+	}
+	slices.SortStableFunc(ids, func(i, j int) int { return snapshot.At(i).Due.Compare(snapshot.At(j).Due) })
+	h := LocalHandler(db, "")
+	for _, offset := range []int{0, 10, 100, 110, 510, 513, 2147483647} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/schedule?minutes=60&offset="+strconv.Itoa(offset), nil))
+		var body struct {
+			Matches int
+			Rows    []struct{ ID int }
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Matches != c.Size || len(body.Rows) != max(0, min(10, c.Size-offset)) {
+			t.Fatal(offset, body)
+		}
+		for i, r := range body.Rows {
+			if r.ID != ids[offset+i]+1 {
+				t.Fatal(offset, i, r.ID)
+			}
+		}
+	}
+}
+
+func TestDispatchLagWindow(t *testing.T) {
+	db, err := store.OpenLocal(t.TempDir(), "lag", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var u *store.LocalUser
+	_, err = db.Prepare(t.Context(), &config.Config{Size: 1, Zone: time.UTC, Scale: 1}, store.World{}, func(user *store.LocalUser, _ *store.Intent) { u = user })
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	var batch []store.LocalResult
+	for i := 1; i <= 101; i++ {
+		e := metrics.Event{UserID: 1, Generation: int64(i), Wall: now, Lag: time.Duration(i) * time.Millisecond}
+		if i == 101 {
+			e.Wall = now.Add(-2 * time.Minute)
+		}
+		batch = append(batch, store.LocalResult{User: u, Event: e})
+	}
+	if err := db.Save(batch...); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	LocalHandler(db, "").ServeHTTP(w, httptest.NewRequest("GET", "/api/health", nil))
+	var health []row
+	if err := json.Unmarshal(w.Body.Bytes(), &health); err != nil || len(health) != 1 || health[0]["p99_lag_ms"] != 99. || health[0]["max_lag_ms"] != 100. {
+		t.Fatal(w.Body.String(), err)
 	}
 }
 

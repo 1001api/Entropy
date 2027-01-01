@@ -41,7 +41,7 @@ func (u *User) onboard(c *config.Config, wanted string) string {
 	_, refresh := c.Auth["refresh"]
 	next := AuthDecision(u.Registered, u.Token != "" || len(u.Cookies) > 0, refresh && u.Refresh != "", wanted)
 	if next != wanted {
-		if _, ok := c.Auth[next]; !ok || u.Blocked[next] || u.Pending == "" && u.rng().Float64() < .2*(1-u.trait("engagement")) {
+		if _, ok := c.Auth[next]; !ok || u.Blocked[next] || u.Pending == "" && u.uniform() < .2*(1-u.trait("engagement")) {
 			return "leave"
 		}
 		u.Pending = wanted

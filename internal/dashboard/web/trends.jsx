@@ -193,37 +193,61 @@ export function TrendCharts({ rows = [], minutes, end, targets, filters }) {
   )
 }
 
+function ResourceGroup({ title, items }) {
+  return (
+    <div className="border-t border-slate-200 py-3">
+      <h3 className="mb-2 text-sm font-medium">{title}</h3>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {items.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-slate-600">{label}</dt>
+            <dd className="mt-1 font-semibold tabular-nums">
+              {typeof value === 'number' ? number(value) : value ?? '-'}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+const size = (value) => value == null ? '-' : number(Math.round(value * 10) / 10) + ' MiB'
+
 export function WorkerResources({ report, worker }) {
   const runtime = report?.runtime || {}
-  const items = [
-    ['Busy workers', runtime.busy],
-    ['Workers', runtime.workers],
-    ['Queued saves', runtime.queue],
-    ['Clock speed', runtime.speed == null ? null : number(runtime.speed) + '×'],
-    [
-      'CPU',
-      runtime.cpu_percent == null ? null : number(runtime.cpu_percent) + '%',
-    ],
-    ['Heap', runtime.heap_mb == null ? null : number(runtime.heap_mb) + ' MB'],
-    ['In flight', runtime.in_flight],
-    ['Overdue', worker?.overdue],
-    ['Oldest delay', worker?.oldest_delay],
-    ['Peak lag', worker?.max_lag_ms == null ? null : ms(worker.max_lag_ms)],
-  ]
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 [&_dt]:text-xs [&_dt]:text-slate-600 [&_dd]:mt-1 [&_dd]:font-semibold">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>
-            {value == null
-              ? '-'
-              : typeof value === 'number'
-                ? number(value)
-                : value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="px-2">
+      <p className="mb-3 text-xs text-slate-600">
+        {number(runtime.population)} visitors · {number(runtime.open_sessions)} open sessions ·{' '}
+        {size(runtime.database_mb)} on disk
+      </p>
+      <ResourceGroup title="Memory" items={[
+        ['Process RAM (RSS)', size(runtime.rss_mb)],
+        ['Peak RAM since start', size(runtime.peak_rss_mb)],
+        ['Go runtime', size(runtime.go_memory_mb)],
+        ['Allocated heap', size(runtime.heap_mb)],
+        ['Live heap at last GC', size(runtime.live_heap_mb)],
+      ]} />
+      <p className="mb-3 text-xs text-slate-600">
+        {runtime.rss_mb == null
+          ? 'Process RAM is unavailable on this host.'
+          : 'Process RAM includes the dashboard and database cache.'}{' '}
+        Heap and runtime figures overlap.
+      </p>
+      <ResourceGroup title="Execution" items={[
+        ['CPU', runtime.cpu_percent == null ? null : number(runtime.cpu_percent) + '%'],
+        ['Busy workers', runtime.busy],
+        ['Total workers', runtime.workers],
+        ['Requests in flight', runtime.in_flight],
+        ['Queued saves', runtime.queue],
+      ]} />
+      <ResourceGroup title="Scheduling" items={[
+        ['Clock speed', runtime.speed == null ? null : number(runtime.speed) + '×'],
+        ['Overdue', worker?.overdue],
+        ['Oldest delay', worker?.oldest_delay],
+        ['P99 dispatch lag (60s)', ms(worker?.p99_lag_ms)],
+        ['Peak lag (60s)', ms(worker?.max_lag_ms)],
+      ]} />
+    </div>
   )
 }

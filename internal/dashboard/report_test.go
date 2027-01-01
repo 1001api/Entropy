@@ -55,6 +55,13 @@ func TestRollingReport(t *testing.T) {
 	}
 	q := "1&end=" + url.QueryEscape(end.Format(time.RFC3339Nano))
 	r := read(q)
+	resources := r["runtime"].(map[string]any)
+	if resources["population"] != 1. || resources["open_sessions"] != 0. || resources["heap_mb"].(float64) <= 0 || resources["go_memory_mb"].(float64) <= 0 || resources["database_mb"].(float64) <= 0 {
+		t.Fatal(resources)
+	}
+	if rss, ok := resources["rss_mb"].(float64); ok && (rss <= 0 || resources["peak_rss_mb"].(float64) < rss) {
+		t.Fatal(resources)
+	}
 	curr := r["current"].(map[string]any)
 	if curr["requests"] != 3. || curr["errors"] != 1. || curr["rejected"] != 1. || curr["p95_ms"] != 900. || len(curr["endpoints"].([]any)) != 2 || r["previous"].(map[string]any)["requests"] != 1. || r["coverage"].(map[string]any)["endpoints"] != 2. {
 		t.Fatal(curr)

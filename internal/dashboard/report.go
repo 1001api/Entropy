@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"net/url"
+	"os"
 	"runtime/metrics"
 	"slices"
 	"strconv"
@@ -229,6 +230,47 @@ const bucketCount = 30
 type cachedReport struct {
 	data  json.RawMessage
 	until time.Time
+}
+
+// RSS is optional on systems without Linux process accounting.
+func memoryStats() row {
+	samples := []metrics.Sample{
+		{Name: "/memory/classes/heap/objects:bytes"},
+		{Name: "/memory/classes/total:bytes"},
+		{Name: "/memory/classes/heap/released:bytes"},
+		{Name: "/gc/heap/live:bytes"},
+	}
+	metrics.Read(samples)
+	const mib = 1 << 20
+	out := row{
+		"heap_mb":      float64(samples[0].Value.Uint64()) / mib,
+		"go_memory_mb": float64(samples[1].Value.Uint64()-samples[2].Value.Uint64()) / mib,
+	}
+	if live := samples[3].Value.Uint64(); live > 0 {
+		out["live_heap_mb"] = float64(live) / mib
+	}
+	data, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return out
+	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		key, value, _ := strings.Cut(line, ":")
+		if key != "VmRSS" && key != "VmHWM" {
+			continue
+		}
+		fields := strings.Fields(value)
+		if len(fields) != 2 || fields[1] != "kB" {
+			continue
+		}
+		if kb, err := strconv.ParseUint(fields[0], 10, 64); err == nil {
+			name := "rss_mb"
+			if key == "VmHWM" {
+				name = "peak_rss_mb"
+			}
+			out[name] = float64(kb) / 1024
+		}
+	}
+	return out
 }
 
 func (d *dashboard) report(ctx context.Context, minutes int, q url.Values) (json.RawMessage, error) {
@@ -458,7 +500,7 @@ func (d *dashboard) report(ctx context.Context, minutes int, q url.Values) (json
 		}
 	}
 	anomalies := reportAnomalies(series)
-	_, cfg, _ := d.local.DashboardState()
+	_, cfg, population := d.local.DashboardState()
 	rt := &d.local.Runtime
 	samples := rt.Samples(start)
 	for _, s := range samples {
@@ -467,9 +509,10 @@ func (d *dashboard) report(ctx context.Context, minutes int, q url.Values) (json
 			v["open_sessions"], v["in_flight"] = s.Open, s.Flight
 		}
 	}
-	heap := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
-	metrics.Read(heap)
-	runtime := row{"heap_mb": float64(heap[0].Value.Uint64()) / (1 << 20)}
+	runtime := memoryStats()
+	runtime["population"] = population
+	runtime["open_sessions"] = d.local.OpenSessions.Load()
+	runtime["database_mb"] = float64(d.local.DB.Metrics().DiskSpaceUsage()) / (1 << 20)
 	if workers := rt.Workers.Load(); workers > 0 {
 		runtime["workers"], runtime["busy"], runtime["in_flight"] = workers, rt.Busy.Load(), rt.InFlight.Load()
 		if len(samples) > 0 {

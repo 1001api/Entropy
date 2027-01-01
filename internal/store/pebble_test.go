@@ -257,3 +257,119 @@ func TestAtomicReset(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInterruptedPopulation(t *testing.T) {
+	root := t.TempDir()
+	db, err := OpenLocal(root, "staging", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { db.Close() }()
+	c := &config.Config{Size: 2, Zone: time.UTC, Scale: 1}
+	schedule := func(*LocalUser, *Intent) {}
+	if _, err := db.Prepare(t.Context(), c, World{}, schedule); err != nil {
+		t.Fatal(err)
+	}
+	first, err := db.User(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []int64{3, 4100, 1} {
+		c.Size = 4101
+		ctx, cancel := context.WithCancel(t.Context())
+		_, err := db.Prepare(ctx, c, World{}, func(u *LocalUser, _ *Intent) {
+			if u.User.ID == at {
+				cancel()
+			}
+		})
+		cancel()
+		if err != context.Canceled {
+			t.Fatal(err)
+		}
+		if _, err := db.User(3); err == nil {
+			t.Fatal("published partial growth")
+		}
+		u, err := db.User(1)
+		if err != nil || u.Generation != first.Generation {
+			t.Fatal("changed committed visitor", err)
+		}
+	}
+	// Simulate a crash after closing a staged SST but before ingestion.
+	staged := population{dir: db.staging}
+	first.Generation++
+	if err := staged.user(&first); err != nil {
+		t.Fatal(err)
+	}
+	if err := staged.finish(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = OpenLocal(root, "staging", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(staged.dir); !os.IsNotExist(err) {
+		t.Fatal("orphan staging files", err)
+	}
+	c.Size = 4
+	if _, err := db.Prepare(t.Context(), c, World{}, schedule); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := db.User(1); err != nil || u.Generation != first.Generation {
+		t.Fatal("unexpected generation", err)
+	}
+	if err := db.Reconcile(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := db.User(4); err != nil || u.Generation != 2 {
+		t.Fatal("incomplete reconcile", err)
+	}
+}
+
+func TestPopulationStorageFailure(t *testing.T) {
+	db, err := OpenLocal(t.TempDir(), "failure", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	c := &config.Config{Size: 1, Scale: 1, Zone: time.UTC}
+	schedule := func(*LocalUser, *Intent) {}
+	if _, err := db.Prepare(t.Context(), c, World{}, schedule); err != nil {
+		t.Fatal(err)
+	}
+	// A regular file in the staging path forces a real filesystem error.
+	if err := os.WriteFile(db.staging, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Prepare(t.Context(), c, World{}, schedule); err == nil {
+		t.Fatal("ignored storage failure")
+	}
+	if u, err := db.User(1); err != nil || u.Generation != 1 {
+		t.Fatal("changed visitor after failure", err)
+	}
+	if err := db.DB.Delete(userKey("u", 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Prepare(t.Context(), c, World{}, schedule); err == nil {
+		t.Fatal("accepted missing visitor")
+	}
+}
+
+func TestScheduleRelease(t *testing.T) {
+	db := Local{schedule: newSchedule(2 * pageSize), shared: make([]bool, 2)}
+	_, _, a, _ := db.Schedule()
+	_, _, b, _ := db.Schedule()
+	a.Release()
+	db.Processing(1)
+	if b.At(0).Processing {
+		t.Fatal("changed shared page")
+	}
+	b.Release()
+	page := &db.schedule.pages[1][0]
+	db.Processing(pageSize + 1)
+	if page != &db.schedule.pages[1][0] || !page.Processing {
+		t.Fatal("copied unshared page")
+	}
+}

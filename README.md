@@ -28,7 +28,7 @@
 
 ## Deploy the live demo on Coolify
 
-Select the `demo` branch and the [Dockerfile build pack](https://coolify.io/docs/applications/builds/dockerfile). Set the exposed port to `8080` and route your HTTPS domain to it. Use `GET /api/simulation` for the health check. The image uses the checked-in dashboard assets.
+Select the `demo` branch and the [Dockerfile build pack](https://coolify.io/docs/applications/builds/dockerfile). Set the exposed port to `8080` and route your HTTPS domain to it. Use `GET /api/simulation` for the health check. Docker builds the dashboard from source before Go embeds it in the demo binary.
 
 Before the first deployment, mount a persistent named volume at `/app/.entropy` writable by UID 10001. Run one replica and stop the old container before starting its replacement. Pebble locks the world for exclusive access. The demo reopens the same world on startup and never schedules a reset. Monitor disk usage and back up the volume.
 
