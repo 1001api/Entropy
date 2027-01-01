@@ -32,7 +32,7 @@ Select the `demo` branch and the [Dockerfile build pack](https://coolify.io/docs
 
 Before the first deployment, mount a persistent named volume at `/app/.entropy` writable by UID 10001. Run one replica and stop the old container before starting its replacement. Pebble locks the world for exclusive access. The demo reopens the same world on startup and never schedules a reset. Monitor disk usage and back up the volume.
 
-The container runs `entropy demo` and starts traffic immediately. The bundled TransJakarta API listens only on loopback. The public dashboard accepts GET and HEAD requests, including access to the active YAML and visitor history. Keep secrets and real customer data out of the demo.
+The container runs `entropy demo` and starts traffic immediately. The bundled TransJakarta API listens only on loopback. The public dashboard exposes the active YAML and visitor history. Anyone with access can also send POST requests to control world events, which may increase traffic to the configured target. Keep secrets and real customer data out of the demo.
 
 | Coolify runtime variable | Default | Effect |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The container runs `entropy demo` and starts traffic immediately. The bundled Tr
 
 Redeploy to apply changes. The target URL is public. The scenario sends registration, wallet, ticket and feedback writes. Only point it at a disposable implementation of these endpoints. Entropy binds saved visitors to their original origin. Use a separate volume for a different origin and keep the existing volume for the original target. Ordinary `entropy run` remains local and editable.
 
-Open **Monitor → World events** (`/#world`) for automatic events and their expected effects on simulated demand. Overnight connections run daily from 00:00 to 00:45 Jakarta simulation time. Morning rain has a 45% daily chance between 06:00 and 09:30. A service alert starts at a random time each afternoon or evening and lasts 30–60 minutes within 16:30–20:00. Public viewers cannot trigger or end events.
+Open **Monitor → World events** (`/#world`) for automatic events and their expected effects on simulated demand. Overnight connections run daily from 00:00 to 00:45 Jakarta simulation time. Morning rain has a 45% daily chance between 06:00 and 09:30. A service alert starts at a random time each afternoon or evening and lasts 30–60 minutes within 16:30–20:00. Viewers can trigger, pause, resume and stop events for everyone. Configuration and simulation controls stay locked.
 
 These are fictional scenarios. Times, delays and probabilities are illustrative. The bundled demo changes both rider decisions and service.
 
@@ -152,7 +152,7 @@ The [scenario](examples/transjakarta/entropy.yaml) uses the endpoints of [TransJ
 
 The API uses Jakarta wall time. Departures run every five minutes during weekday peaks, every ten minutes off peak, every twelve minutes on weekends and every twenty minutes overnight. Accelerating Entropy accelerates rider decisions only. Keep 1× for aligned clocks.
 
-**Trigger a world event locally.** While the transit simulation is running with `entropy run`, open **Monitor → World events** and trigger **Service alert**. Its default duration is one simulated hour. For reached riders, the service status selection weight rises to 4× over five minutes and returns to baseline over the final ten minutes. End the event early to cancel outstanding early check-ins. The control drains in-flight requests and reschedules the same population. It can briefly interrupt traffic.
+**Trigger a world event locally.** While the transit simulation is running with `entropy run`, open **Monitor → World events** and trigger **Service alert**. Its default duration is one simulated hour. For reached riders, the service status selection weight rises to 4× over five minutes and returns to baseline over the final ten minutes. Pause freezes this event while the world continues. Resume keeps the same audience and time remaining. Choose Stop to cancel outstanding early check-ins. The control drains in-flight requests and reschedules the same population. It can briefly interrupt traffic.
 
 **Try randomized events.** Use [rain.yaml](examples/transjakarta/rain.yaml) with the same local server for a smaller, read-only scenario. Every weekday at 16:30 Jakarta simulation time, the world has a 30% chance of heavy rain until 18:00. An estimated 60% of office commuters and students respond. Each gets one chance to check in earlier during the first 20 minutes. Service status has three times its usual selection weight for those riders while rain lasts. A separate route announcement has a 40% daily chance of starting at a random time between 06:00 and 09:00 and lasting 25–55 minutes within that window. The server keeps its own timetable.
 

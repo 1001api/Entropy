@@ -97,6 +97,9 @@ func (e *WorldEvent) validate(personas []Persona) error {
 // EventOverride belongs to a saved world. Ignore scheduled openings covered by a manual run.
 type EventOverride struct {
 	Start, End, SkipBefore time.Time
+	PausedAt               time.Time
+	Scheduled              bool
+	Key                    *uint64
 }
 
 func (e *WorldEvent) MaxDuration() time.Duration {
@@ -129,9 +132,33 @@ func (e *WorldEvent) End(at time.Time) {
 	e.Override = EventOverride{SkipBefore: at.Add(time.Nanosecond)}
 }
 
-func (e *WorldEvent) manual(zone *time.Location, worldSeed int64) Occurrence {
+// Preserve the opening's random draws while shifting its clock on resume.
+func (e *WorldEvent) Pause(o Occurrence, at time.Time) {
+	e.Override = EventOverride{Start: o.Start, End: o.End, SkipBefore: o.End, PausedAt: at, Scheduled: !o.Manual, Key: &o.key}
+}
+
+func (e *WorldEvent) Resume(at time.Time) {
+	v := &e.Override
+	shift := at.Sub(v.PausedAt)
+	v.Start, v.End = v.Start.Add(shift), v.End.Add(shift)
+	v.SkipBefore = v.End
+	v.PausedAt = time.Time{}
+}
+
+func (e *WorldEvent) CurrentAt(now time.Time, worldSeed int64) (Occurrence, bool) {
+	if !e.Override.PausedAt.IsZero() {
+		return e.overridden(now.Location(), worldSeed), true
+	}
+	return e.ActiveAt(now, worldSeed)
+}
+
+func (e *WorldEvent) overridden(zone *time.Location, worldSeed int64) Occurrence {
 	start := e.Override.Start.In(zone)
-	return Occurrence{Start: start, End: e.Override.End.In(zone), Manual: true, key: rand.NewPCG(uint64(worldSeed), e.key^uint64(start.UnixNano())).Uint64()}
+	key := rand.NewPCG(uint64(worldSeed), e.key^uint64(start.UnixNano())).Uint64()
+	if e.Override.Key != nil {
+		key = *e.Override.Key
+	}
+	return Occurrence{Start: start, End: e.Override.End.In(zone), Manual: !e.Override.Scheduled, key: key}
 }
 
 func (e *WorldEvent) Intensity(o Occurrence, now time.Time) float64 {
@@ -207,8 +234,11 @@ func (e *WorldEvent) on(day time.Time, worldSeed int64) (Occurrence, bool) {
 }
 
 func (e *WorldEvent) ActiveAt(now time.Time, worldSeed int64) (Occurrence, bool) {
+	if !e.Override.PausedAt.IsZero() {
+		return Occurrence{}, false
+	}
 	if !now.Before(e.Override.Start) && now.Before(e.Override.End) {
-		return e.manual(now.Location(), worldSeed), true
+		return e.overridden(now.Location(), worldSeed), true
 	}
 	day := now
 	if e.end < e.start && now.Hour()*60+now.Minute() < e.start {
@@ -229,7 +259,7 @@ func (e *WorldEvent) ResponseEnd(o Occurrence) time.Time {
 
 // Each visitor has one fixed reaction time per opening, independent of action draws.
 func (e *WorldEvent) EarlierReturn(after, before time.Time, worldSeed, seed int64, persona string, awake func(time.Time) bool) time.Time {
-	if e.ReturnSpread == nil || *e.Reach == 0 {
+	if !e.Override.PausedAt.IsZero() || e.ReturnSpread == nil || *e.Reach == 0 {
 		return before
 	}
 	consider := func(o Occurrence) {
@@ -243,7 +273,7 @@ func (e *WorldEvent) EarlierReturn(after, before time.Time, worldSeed, seed int6
 		}
 	}
 	if e.Override.End.After(after) {
-		consider(e.manual(after.Location(), worldSeed))
+		consider(e.overridden(after.Location(), worldSeed))
 	}
 	if *e.Chance == 0 {
 		return before

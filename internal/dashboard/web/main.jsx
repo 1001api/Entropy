@@ -691,7 +691,7 @@ function App() {
                         setDraftPath={setDraftPath}
                     />
                 ) : page === "world" ? (
-                    <WorldPage key={viewKey} readOnly={!!demo} current={configPath} state={runState} stream={stream} />
+                    <WorldPage key={viewKey} demo={!!demo} current={configPath} state={runState} stream={stream} />
                 ) : page === "overview" ? (
                     <Overview
                         key={viewKey}

@@ -24,7 +24,7 @@ const usage = `usage: entropy [command] [flags]
 
 With no command, serve the dashboard and preselect entropy.yaml if available.
 
-  demo       Start the public read-only TransJakarta demo on port 8080
+  demo       Start the shared TransJakarta demo on port 8080
   init       Create a starter entropy.yaml without overwriting files
   validate   Check configuration and data files offline
   dry-run    Preview action weights and inputs for a fresh visitor

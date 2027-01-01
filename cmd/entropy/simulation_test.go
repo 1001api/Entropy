@@ -260,6 +260,7 @@ features: {test: {actions: {idle: {method: GET, path: /, weight: 0}}}}
 			Events []struct {
 				Start, End time.Time
 				Manual     bool
+				PausedAt   time.Time `json:"paused_at"`
 			}
 		}
 	}
@@ -277,7 +278,8 @@ features: {test: {actions: {idle: {method: GET, path: /, weight: 0}}}}
 	if first.End.Sub(first.Start) != 30*time.Minute {
 		t.Fatal(first)
 	}
-	end := "end-event" + query + "&start=" + url.QueryEscape(first.Start.Format(time.RFC3339Nano))
+	target := query + "&start=" + url.QueryEscape(first.Start.Format(time.RFC3339Nano))
+	end := "end-event" + target
 	post("pause", 200)
 	post(end, 409)
 	post("resume", 200)
@@ -287,6 +289,21 @@ features: {test: {actions: {idle: {method: GET, path: /, weight: 0}}}}
 	if len(data.World.Events) != 1 || !data.World.Events[0].Start.Equal(first.Start) {
 		t.Fatal("lost manual occurrence", data)
 	}
+	post("resume-event"+target, 409)
+	post("pause-event"+target, 200)
+	post("pause-event"+target, 409)
+	post(trigger, 409)
+	post("restart", 200)
+	snapshot()
+	if len(data.World.Events) != 1 || data.World.Events[0].PausedAt.IsZero() {
+		t.Fatal(data)
+	}
+	post("resume-event"+target, 200)
+	snapshot()
+	if len(data.World.Events) != 1 || !data.World.Events[0].PausedAt.IsZero() {
+		t.Fatal(data)
+	}
+	end = "end-event" + query + "&start=" + url.QueryEscape(data.World.Events[0].Start.Format(time.RFC3339Nano))
 	post("end-event"+query+"&start=stale", 409)
 	post(end, 200)
 	post(end, 409)

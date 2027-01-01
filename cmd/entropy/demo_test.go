@@ -66,8 +66,11 @@ func TestDemo(t *testing.T) {
 	request("GET", "/api/config", 200)
 	request("PUT", "/api/config", 405)
 	request("POST", "/api/config/validate", 405)
-	for _, action := range []string{"reset", "stop", "speed", "select", "create", "skip", "trigger-event", "end-event"} {
+	for _, action := range []string{"reset", "stop", "speed", "select", "create", "skip", "pause", "resume", "restart", "start"} {
 		request("POST", "/api/simulation/"+action, 405)
+	}
+	for _, action := range []string{"trigger-event", "pause-event", "resume-event", "end-event"} {
+		request("POST", "/api/simulation/"+action, 409)
 	}
 	if _, err := demoConfig(template, "file:///tmp"); err == nil {
 		t.Fatal("accepted invalid URL")

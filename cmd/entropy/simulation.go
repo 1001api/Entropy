@@ -61,6 +61,12 @@ func simulationHandler(ctx context.Context, o options) *simulation {
 	}
 	if o.demo {
 		mux.HandleFunc("GET /", s.page)
+		for _, action := range []string{"trigger-event", "pause-event", "resume-event", "end-event"} {
+			mux.HandleFunc("POST /api/simulation/"+action, func(w http.ResponseWriter, r *http.Request) {
+				r.SetPathValue("action", action)
+				s.control(w, r)
+			})
+		}
 	} else {
 		mux.HandleFunc("/", s.page)
 		mux.HandleFunc("POST /api/simulation/{action}", s.control)
@@ -86,8 +92,8 @@ func (s *simulation) control(w http.ResponseWriter, r *http.Request) {
 		if action == "create" {
 			paths = s.configs()
 		}
-	case action == "trigger-event" || action == "end-event":
-		err = s.eventControl(r, action == "trigger-event")
+	case action == "trigger-event", action == "end-event", action == "pause-event", action == "resume-event":
+		err = s.eventControl(r, action)
 	case action == "speed" || action == "skip":
 		scale, e := strconv.Atoi(r.URL.Query().Get("scale"))
 		if action == "speed" && (e != nil || !slices.Contains([]int{1, 5, 10, 30, 60, 120}, scale)) {
@@ -300,7 +306,7 @@ func (s *simulation) runHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 // Use the same drain and virtual-clock handoff as a speed change.
-func (s *simulation) eventControl(r *http.Request, trigger bool) error {
+func (s *simulation) eventControl(r *http.Request, action string) error {
 	q := r.URL.Query()
 	if s.state != "running" || !q.Has("current") {
 		return errors.New("select a running simulation")
@@ -314,8 +320,10 @@ func (s *simulation) eventControl(r *http.Request, trigger bool) error {
 	event := &c.Events[i]
 	world := s.db.World
 	at := world.At(time.Now()).In(c.Zone)
-	occurrence, active := event.ActiveAt(at, world.Seed)
-	if trigger == active {
+	occurrence, active := event.CurrentAt(at, world.Seed)
+	trigger := action == "trigger-event"
+	paused := !event.Override.PausedAt.IsZero()
+	if trigger == active || action == "pause-event" && paused || action == "resume-event" && !paused {
 		return errors.New("event state changed, refresh and retry")
 	}
 	duration := event.MaxDuration()
@@ -337,11 +345,17 @@ func (s *simulation) eventControl(r *http.Request, trigger bool) error {
 		return err
 	}
 	at = s.db.World.Virtual.In(c.Zone)
-	latest, stillActive := event.ActiveAt(at, world.Seed)
+	latest, stillActive := event.CurrentAt(at, world.Seed)
 	changed := stillActive != active || active && !latest.Start.Equal(occurrence.Start)
 	label := "Ended " + event.Name
 	if changed {
 		label = "Resumed after event changed"
+	} else if action == "pause-event" {
+		event.Pause(latest, at)
+		label = "Paused " + event.Name
+	} else if action == "resume-event" {
+		event.Resume(at)
+		label = "Resumed " + event.Name
 	} else if trigger {
 		event.Trigger(at, duration)
 		label = "Triggered " + event.Name

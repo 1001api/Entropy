@@ -6,8 +6,8 @@ const { outputFiles } = buildSync({
   stdin: {
     contents: `import { WorldEvents, WorldPage } from './world'
       import { renderToStaticMarkup } from 'react-dom/server.edge'
-      export default (world, state, readOnly) => renderToStaticMarkup(state
-        ? <WorldPage readOnly={readOnly} state={state} stream={{data: {world}, status: 'Live'}} />
+      export default (world, state) => renderToStaticMarkup(state
+        ? <WorldPage state={state} stream={{data: {world}, status: 'Live'}} />
         : <WorldEvents world={world} />)`,
     loader: 'jsx', resolveDir: process.cwd(),
   },
@@ -47,19 +47,23 @@ test('library distinguishes manual triggers and shows the current weight on the 
   assert.match(idle, /Manual only/)
   assert.doesNotMatch(idle, /Random start| disabled=/)
   world.events.push({ ...event, start: '2026-03-02T10:00:00Z', end: '2026-03-02T11:00:00Z', intensity: 0.5, manual: true })
-  const demo = render(world, 'running', true)
-  assert.match(demo, /Events run automatically/)
-  assert.match(demo, /50% intensity/)
-  assert.doesNotMatch(demo, /<form|<button|<input|Trigger|End event|View events/)
   const active = render(world, 'running')
-  for (const text of ['50% intensity', '×2 when eligible', 'End event', 'aria-label="Trigger alert" disabled']) {
+  for (const text of ['50% intensity', '×2 when eligible', 'Pause alert', 'Stop alert', 'aria-label="Trigger alert" disabled']) {
     assert.ok(active.includes(text), active)
   }
+  world.events[0].paused_at = world.simulation_time
+  world.simulation_time = '2026-03-02T12:00:00Z'
+  const paused = render(world, 'running')
+  assert.match(paused, /Resume alert/)
+  assert.match(paused, /Stop alert/)
+  assert.match(paused, /55m remaining/)
+  assert.doesNotMatch(paused, /×2 when eligible/)
+  assert.match(render(world), /Paused/)
 })
 
 test('annual fare events display their date and midnight boundary', () => {
   const event = {name: 'anniversary', annual: '06-22', between: ['00:00', '24:00'], chance: 1, duration: 86400, reach: 1, effects: []}
-  assert.match(render({event_templates: [event], events: []}, 'running', true), /Every 22 June · 00:00–24:00/)
+  assert.match(render({event_templates: [event], events: []}, 'running'), /Every 22 June · 00:00–24:00/)
 })
 
 test('monthly and limited schedules show their calendar constraints', () => {
@@ -67,7 +71,7 @@ test('monthly and limited schedules show their calendar constraints', () => {
   const html = render({event_templates: [
     {...event, name: 'payday', monthly: 25},
     {...event, name: 'ramadan', dates: ['2027-02-08', '2027-03-09']}
-  ], events: []}, 'running', true)
+  ], events: []}, 'running')
   assert.match(html, /Monthly on day 25/)
   assert.match(html, /2027-02-08 to 2027-03-09/)
 })
