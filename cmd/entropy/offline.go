@@ -39,7 +39,7 @@ func preview(out io.Writer, c *config.Config) error {
 		return err
 	}
 	now := time.Now().In(c.Zone)
-	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
+	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed, u.WorldSeed())
 	w := bufio.NewWriter(out)
 	fmt.Fprintln(w, "Fresh visitor 1 after wake. Zero weight means unavailable or disabled.")
 	if clock, ok := vars["time"].(map[string]any); ok {
@@ -49,6 +49,11 @@ func preview(out io.Writer, c *config.Config) error {
 			fmt.Fprintf(w, " %s=%t", name, periods[name])
 		}
 		fmt.Fprintln(w)
+		for i := range c.Events {
+			e := &c.Events[i]
+			_, active := e.ActiveAt(now, u.WorldSeed())
+			fmt.Fprintf(w, "Event %s active=%t reached=%t\n", e.Name, active, clock["events"].(map[string]any)[e.Name])
+		}
 	}
 	var inputs func(config.Action, bool)
 	inputs = func(a config.Action, later bool) {

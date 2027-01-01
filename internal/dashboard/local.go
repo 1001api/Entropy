@@ -14,6 +14,7 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 
+	"entropy/internal/config"
 	"entropy/internal/metrics"
 	"entropy/internal/store"
 )
@@ -104,19 +105,70 @@ func scanFrom[T any](ctx context.Context, db *store.Local, prefix, start string,
 	return errors.Join(err, it.Error(), it.Close())
 }
 
+func worldEvents(c *config.Config, now time.Time, seed int64) (templates, active []row) {
+	active = []row{}
+	names := slices.Sorted(maps.Keys(c.Actions))
+	for i := range c.Events {
+		e := &c.Events[i]
+		effects := []row{}
+		for _, name := range names {
+			for _, m := range c.Actions[name].Modifiers {
+				if direct, found := m.EventEffect(e.Name); found {
+					effects = append(effects, row{"action": name, "multiply": m.Multiply, "conditional": !direct})
+				}
+			}
+		}
+		item := row{"name": e.Name, "reach": e.Reach, "personas": e.Personas, "expected_outcome": e.ExpectedOutcome, "effects": effects,
+			"ramp_up": e.RampUp.Seconds(), "decay": e.Decay.Seconds()}
+		template := maps.Clone(item)
+		template["between"], template["days"], template["chance"] = e.Between, e.Days, e.Chance
+		template["duration"] = e.MaxDuration().Seconds()
+		if len(e.Duration) > 0 {
+			template["min_duration"] = e.Duration[0].Seconds()
+		}
+		if e.ReturnSpread != nil {
+			template["spread"] = e.ReturnSpread.Seconds()
+		}
+		templates = append(templates, template)
+		if now.IsZero() {
+			continue
+		}
+		o, ok := e.ActiveAt(now, seed)
+		if !ok {
+			continue
+		}
+		item["start"], item["end"], item["manual"] = o.Start, o.End, o.Manual
+		item["intensity"] = e.Intensity(o, now)
+		if e.ReturnSpread != nil {
+			item["response_end"] = e.ResponseEnd(o)
+		}
+		active = append(active, item)
+	}
+	return templates, active
+}
+
 func (d *dashboard) getOverview(ctx context.Context) (json.RawMessage, error) {
 	now := time.Now()
 	world := row{}
 	dbWorld, c, population := d.local.DashboardState()
+	if c != nil && len(c.Events) > 0 {
+		var at time.Time
+		if !dbWorld.Wall.IsZero() {
+			at = dbWorld.At(now).In(c.Zone)
+		}
+		world["event_templates"], world["events"] = worldEvents(c, at, dbWorld.Seed)
+		world["timezone"] = c.Zone.String()
+	}
 	if c != nil && !dbWorld.Wall.IsZero() {
+		virtual := dbWorld.At(now).In(c.Zone)
 		activities := []row{}
 		for _, persona := range c.Personas {
-			activities = append(activities, row{"persona": persona.Name, "routine": c.RoutineAt(dbWorld.At(now), persona.Name, 0).Name})
+			activities = append(activities, row{"persona": persona.Name, "routine": c.RoutineAt(virtual, persona.Name, 0).Name})
 		}
 		if target, err := url.Parse(c.BaseURL); err == nil {
 			world["target"] = target.Host
 		}
-		maps.Copy(world, row{"wall_time": now.In(c.Zone), "simulation_time": dbWorld.At(now).In(c.Zone), "timezone": c.Zone.String(), "scale": dbWorld.Scale, "activities": activities})
+		maps.Copy(world, row{"wall_time": now.In(c.Zone), "simulation_time": virtual, "timezone": c.Zone.String(), "scale": dbWorld.Scale, "activities": activities})
 	}
 	var bins [60]traffic
 	cutoff := now.Add(-time.Minute)

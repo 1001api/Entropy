@@ -51,6 +51,9 @@ func (u *User) UnmarshalJSON(b []byte) error {
 	return config.DecodeJSON(b, (*state)(u))
 }
 
+// WorldSeed reverses the identity mapping in NewUser, including for saved visitors.
+func (u *User) WorldSeed() int64 { return u.Seed ^ u.ID }
+
 func (u *User) rng() *mathrand.Rand {
 	u.Draw++
 	return mathrand.New(mathrand.NewSource(int64(randv2.NewPCG(uint64(u.Seed), uint64(u.Draw)).Uint64())))

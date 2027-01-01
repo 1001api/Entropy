@@ -1,0 +1,48 @@
+# Read-only rider demand against the local TransJakarta example server.
+base_url: http://127.0.0.1:18080
+database: {path: ./.entropy/rain}
+population:
+  size: 1000
+  locale: id-ID
+  personas:
+    - {name: office_commuters, share: 0.45, awake: [5, 23], return_interval: 2h}
+    - {name: students, share: 0.25, awake: [6, 23], return_interval: 90m}
+    - {name: flexible_riders, share: 0.30, awake: [7, 1], return_interval: 1h}
+simulation:
+  timezone: Asia/Jakarta
+  time_scale: 1
+  events:
+    - name: heavy_rain
+      days: [mon, tue, wed, thu, fri]
+      between: ["16:30", "18:00"]
+      chance: 0.3
+      personas: [office_commuters, students]
+      reach: 0.6
+      return_spread: 20m
+      expected_outcome: Riders may return earlier and check service status more often.
+    - name: route_announcement
+      between: ["06:00", "09:00"]
+      duration: [25m, 55m]
+      chance: 0.4
+      ramp_up: 5m
+      decay: 10m
+      return_spread: 15m
+      reach: 0.25
+      expected_outcome: Some riders may return to review the route network.
+features:
+  transit:
+    actions:
+      network:
+        method: GET
+        path: /routes
+        category: discovery
+        cooldown: 2m
+        modifiers:
+          - {when: {time.events.route_announcement: {eq: true}}, multiply: 4}
+      route_status:
+        method: GET
+        path: /service
+        category: discovery
+        cooldown: 2m
+        modifiers:
+          - {when: {time.events.heavy_rain: {eq: true}}, multiply: 3}

@@ -223,3 +223,82 @@ func TestInvalidDefault(t *testing.T) {
 	}
 	request("POST", "/api/simulation/create", 409)
 }
+
+func TestManualWorldEvent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "entropy.yaml")
+	if err := os.WriteFile(path, []byte(`base_url: http://localhost
+database: {path: .entropy}
+population: {size: 10}
+simulation:
+  timezone: Asia/Jakarta
+  events:
+    - {name: alert, between: ["07:00","08:00"], chance: 0, return_spread: 5m, ramp_up: 2m, decay: 3m}
+features: {test: {actions: {idle: {method: GET, path: /, weight: 0}}}}
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := simulationHandler(t.Context(), options{path: path, world: "event"})
+	if s.failure != nil {
+		t.Fatal(s.failure)
+	}
+	defer s.db.Close()
+	defer func() { s.mu.Lock(); defer s.mu.Unlock(); s.stop() }()
+	request := requests(t, s)
+	post := func(action string, status int) { request("POST", "/api/simulation/"+action, status) }
+	query := "?current=" + url.QueryEscape(path) + "&name=alert"
+	trigger := "trigger-event" + query
+	post(trigger, 409)
+	post("start", 200)
+	post("trigger-event?name=alert", 409)
+	post("trigger-event?current=wrong&name=alert", 409)
+	post("trigger-event"+query+"2", 409)
+	post(trigger+"&duration=1m", 409)
+	post(trigger+"&duration=30m", 200)
+	post(trigger, 409)
+	var data struct {
+		World struct {
+			Events []struct {
+				Start, End time.Time
+				Manual     bool
+			}
+		}
+	}
+	snapshot := func() {
+		data.World.Events = nil
+		if err := json.Unmarshal(request("GET", "/api/overview", 200), &data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshot()
+	if len(data.World.Events) != 1 || !data.World.Events[0].Manual {
+		t.Fatal(data)
+	}
+	first := data.World.Events[0]
+	if first.End.Sub(first.Start) != 30*time.Minute {
+		t.Fatal(first)
+	}
+	end := "end-event" + query + "&start=" + url.QueryEscape(first.Start.Format(time.RFC3339Nano))
+	post("pause", 200)
+	post(end, 409)
+	post("resume", 200)
+	post("speed"+query+"&scale=10", 200)
+	post("restart", 200)
+	snapshot()
+	if len(data.World.Events) != 1 || !data.World.Events[0].Start.Equal(first.Start) {
+		t.Fatal("lost manual occurrence", data)
+	}
+	post("end-event"+query+"&start=stale", 409)
+	post(end, 200)
+	post(end, 409)
+	snapshot()
+	if len(data.World.Events) != 0 {
+		t.Fatal(data)
+	}
+	post(trigger, 200)
+	post(end, 409)
+	post("reset"+query+"&confirm=true", 200)
+	snapshot()
+	if len(data.World.Events) != 0 {
+		t.Fatal("reset retained event")
+	}
+}

@@ -108,6 +108,12 @@ The [scenario](examples/transjakarta/entropy.yaml) uses the endpoints of [TransJ
 
 The API uses Jakarta wall time. Departures run every five minutes during weekday peaks, every ten minutes off peak, every twelve minutes on weekends and every twenty minutes overnight. Accelerating Entropy accelerates rider decisions only. Keep 1× for aligned clocks.
 
+**Trigger a world event.** While the transit simulation is running, open **Monitor → World events** and trigger **Service alert**. Its default duration is one simulated hour. For reached riders, the service status selection weight rises to 4× over five minutes and returns to baseline over the final ten minutes. End the event early to cancel outstanding early check-ins. The control drains in-flight requests and reschedules the same population. It can briefly interrupt traffic.
+
+**Try randomized events.** Use [rain.yaml](examples/transjakarta/rain.yaml) with the same local server for a smaller, read-only scenario. Every weekday at 16:30 Jakarta simulation time, the world has a 30% chance of heavy rain until 18:00. An estimated 60% of office commuters and students respond. Each gets one chance to check in earlier during the first 20 minutes. Service status has three times its usual selection weight for those riders while rain lasts. A separate route announcement has a 40% daily chance of starting at a random time between 06:00 and 09:00 and lasting 25–55 minutes within that window. The server keeps its own timetable.
+
+Overview shows active events, their audiences and expected effects above Performance. Compare those expectations with actual requests. To reproduce a rainy window, set `chance: 1` in a copy of the scenario. See [world events](skills/entropy/references/behavior.md#world-events) for timing and scheduling rules.
+
 **Inspect the API locally.** While the sample runs, try [corridors](http://127.0.0.1:18080/routes), [a vehicle map response](http://127.0.0.1:18080/routes/1/vehicles), [Monas arrivals](http://127.0.0.1:18080/stops/monas/arrivals), [a transfer itinerary](http://127.0.0.1:18080/plan?from=blok-m&to=jis) and [service alerts](http://127.0.0.1:18080/service). Keep this API on loopback.
 
 The sample stores synthetic accounts under `.entropy/transit` in the server working directory. Each account keeps its favorite, balance, ten latest tickets and sixteen recent payment receipts for idempotent retries. An ephemeral Entropy world leaves these files intact.

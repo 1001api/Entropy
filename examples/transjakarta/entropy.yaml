@@ -52,6 +52,16 @@ population:
 simulation:
   timezone: Asia/Jakarta
   time_scale: 1
+  events:
+    # Manual only. Trigger from World events to change rider demand.
+    - name: service_alert
+      between: ["17:00", "18:00"]
+      chance: 0
+      reach: 0.35
+      return_spread: 10m
+      ramp_up: 5m
+      decay: 10m
+      expected_outcome: More riders may return to check service updates.
   periods:
     - {name: weekday_am_peak, days: [mon, tue, wed, thu, fri], between: ["06:30", "09:00"]}
     - {name: weekday_pm_peak, days: [mon, tue, wed, thu, fri], between: ["16:30", "20:00"]}
@@ -86,6 +96,7 @@ features:
         cooldown: 2m
         capture: {session.service: $.status, session.alerts: "$.alerts[*].route_id"}
         modifiers:
+          - {when: {time.events.service_alert: {eq: true}}, multiply: 4}
           - {when: {time.periods.weekday_am_peak: {eq: true}}, multiply: 2}
           - {when: {time.periods.weekday_pm_peak: {eq: true}}, multiply: 2}
       inspect_delay:

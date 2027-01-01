@@ -14,6 +14,7 @@ and account files outside version control.
 | `simulation.timezone` | IANA zone, default `UTC`. |
 | `simulation.time_scale` | Positive simulated seconds per wall second, default 1. |
 | `simulation.behavior` | Optional defaults for timing, departures, recovery, learning, habit and popularity. See [behavior](behavior.md#model-time). |
+| `simulation.events` | [World events](behavior.md#world-events) with shared chances, visitor reach and optional earlier visits. |
 | `simulation.periods` | Named time windows available to decision rules. |
 | `features` | Required mapping. Each feature contains `actions` or points to a file whose root contains `actions`. |
 | `auth` | Optional single requests named `register`, `login` or `refresh`. |

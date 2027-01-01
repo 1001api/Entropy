@@ -79,6 +79,8 @@ func (s *simulation) control(w http.ResponseWriter, r *http.Request) {
 		if action == "create" {
 			paths = s.configs()
 		}
+	case action == "trigger-event" || action == "end-event":
+		err = s.eventControl(r, action == "trigger-event")
 	case action == "speed" || action == "skip":
 		scale, e := strconv.Atoi(r.URL.Query().Get("scale"))
 		if action == "speed" && (e != nil || !slices.Contains([]int{1, 5, 10, 30, 60, 120}, scale)) {
@@ -284,4 +286,65 @@ func (s *simulation) runHistory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = json.NewEncoder(w).Encode(runs)
+}
+
+// Use the same drain and virtual-clock handoff as a speed change.
+func (s *simulation) eventControl(r *http.Request, trigger bool) error {
+	q := r.URL.Query()
+	if s.state != "running" || !q.Has("current") {
+		return errors.New("select a running simulation")
+	}
+	c := *s.db.Config
+	c.Events = slices.Clone(c.Events)
+	i := slices.IndexFunc(c.Events, func(e config.WorldEvent) bool { return e.Name == q.Get("name") })
+	if i < 0 {
+		return errors.New("unknown world event")
+	}
+	event := &c.Events[i]
+	world := s.db.World
+	at := world.At(time.Now()).In(c.Zone)
+	occurrence, active := event.ActiveAt(at, world.Seed)
+	if trigger == active {
+		return errors.New("event state changed, refresh and retry")
+	}
+	duration := event.MaxDuration()
+	if trigger {
+		if q.Has("duration") {
+			var err error
+			duration, err = time.ParseDuration(q.Get("duration"))
+			if err != nil {
+				return errors.New("invalid event duration")
+			}
+		}
+		if err := event.ValidateDuration(duration); err != nil {
+			return err
+		}
+	} else if q.Get("start") != occurrence.Start.Format(time.RFC3339Nano) {
+		return errors.New("event occurrence changed, refresh and retry")
+	}
+	if err := s.stop(); err != nil {
+		return err
+	}
+	at = s.db.World.Virtual.In(c.Zone)
+	latest, stillActive := event.ActiveAt(at, world.Seed)
+	changed := stillActive != active || active && !latest.Start.Equal(occurrence.Start)
+	label := "Ended " + event.Name
+	if changed {
+		label = "Resumed after event changed"
+	} else if trigger {
+		event.Trigger(at, duration)
+		label = "Triggered " + event.Name
+	} else {
+		event.End(at)
+	}
+	s.db.ResumeAt(time.Now())
+	if err := s.launch(&c, "resume", label); err != nil {
+		s.state = "paused"
+		s.markRun("Paused", "paused")
+		return err
+	}
+	if changed {
+		return errors.New("event changed while draining requests, refresh and retry")
+	}
+	return nil
 }

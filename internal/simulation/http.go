@@ -91,7 +91,7 @@ func request(ctx context.Context, c *config.Config, u *User, name string, a conf
 }
 
 func evaluate(c *config.Config, a config.Action, u *User, data map[string]any, result *Result) error {
-	vars := c.WithTime(u.Vars, u.LastStep, u.Persona, u.Seed)
+	vars := c.WithTime(u.Vars, u.LastStep, u.Persona, u.Seed, u.WorldSeed())
 	vars["$"] = data
 	matched := ""
 	for _, key := range slices.Sorted(maps.Keys(a.Outcomes)) {

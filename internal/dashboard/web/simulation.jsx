@@ -13,7 +13,7 @@ const controls = {
 };
 const primary = button + " enabled:bg-teal-100! enabled:text-teal-900! enabled:hover:bg-teal-100/75!";
 
-async function simulation(action, query) {
+export async function simulation(action, query) {
     const response = await fetch(
         action ? "/api/simulation/" + action.toLowerCase() + "?" + new URLSearchParams(query) : "/api/simulation",
         { method: action ? "POST" : "GET" },

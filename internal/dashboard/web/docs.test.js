@@ -42,7 +42,7 @@ test('reference includes nested YAML keys and every simulation control', () => {
     assert.ok(yaml.includes(key), key)
   }
   const api = render('docs/api-reference')
-  for (const action of ['select', 'create', 'start', 'stop', 'pause', 'resume', 'restart', 'speed', 'skip', 'reset']) {
+  for (const action of ['select', 'create', 'start', 'stop', 'pause', 'resume', 'restart', 'speed', 'trigger-event', 'end-event', 'skip', 'reset']) {
     assert.ok(api.includes('POST /api/simulation/' + action), action)
   }
 })
