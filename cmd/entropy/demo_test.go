@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -183,5 +184,33 @@ func TestDemoMaintenance(t *testing.T) {
 		if tc.path == "/maintenance" && (!strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || !strings.Contains(w.Body.String(), "Under maintenance")) {
 			t.Fatal(w.Header(), w.Body.String())
 		}
+	}
+}
+
+func TestDemoFollowsMaintenance(t *testing.T) {
+	c, err := load("../../examples/transjakarta/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var feed targetFeed
+	world := store.World{Wall: time.Now(), Virtual: time.Date(2027, 1, 2, 2, 5, 0, 0, c.Zone), Scale: 1}
+	feed.db.Store(&store.Local{World: world, Config: c})
+	server := httptest.NewServer(feed.wrap(transit.Handler(t.TempDir())))
+	defer server.Close()
+	c.BaseURL = server.URL
+	u, err := sim.NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(t.Context(), sim.RequestObserverKey{}, sim.RequestObserver(feed.observe))
+	result, err := sim.Step(ctx, c, &u, "register", server.Client())
+	if err != nil || result.Success || result.Status != 303 || u.Blocked["register"] {
+		t.Fatal(result, err)
+	}
+	rows, total := feed.batch(0)
+	if total != 2 || rows[0].Method != "POST" || rows[0].Path != "/register" || rows[0].Status != 303 ||
+		rows[1].Method != "GET" || rows[1].Path != "/maintenance" || rows[1].Status != 200 || rows[1].Bytes == 0 ||
+		rows[1].Visitor != u.ID || rows[1].Action != "register" || rows[0].ID == rows[1].ID {
+		t.Fatal(rows)
 	}
 }

@@ -171,7 +171,11 @@ type RequestObserverKey struct{}
 type RequestObserver func(*http.Request, *User, string) func()
 
 // Only the network and JSON decoding run concurrently. The visitor has one owner.
-func fetch(client *http.Client, req *http.Request) reply {
+func fetch(client *http.Client, req *http.Request, u *User, name string) reply {
+	observe, _ := req.Context().Value(RequestObserverKey{}).(RequestObserver)
+	if observe != nil {
+		defer observe(req, u, name)()
+	}
 	if n, ok := req.Context().Value(InFlightKey{}).(*atomic.Int64); ok {
 		n.Add(1)
 		defer n.Add(-1)
@@ -188,6 +192,17 @@ func fetch(client *http.Client, req *http.Request) reply {
 	r.result.RetryAfter = retryAfter(resp.Header.Get("Retry-After"))
 	const limit = 2 << 20
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	// Keep the API result separate from the bundled demo's HTML page.
+	if observe != nil && resp.StatusCode == http.StatusSeeOther && resp.Header.Get("Location") == "/maintenance" {
+		page, e := http.NewRequestWithContext(req.Context(), http.MethodGet, req.URL.Scheme+"://"+req.URL.Host+"/maintenance", nil)
+		if e == nil {
+			defer observe(page, u, name)()
+			if notice, e := client.Do(page); e == nil {
+				io.Copy(io.Discard, io.LimitReader(notice.Body, limit))
+				notice.Body.Close()
+			}
+		}
+	}
 	r.result.Elapsed = time.Since(start)
 	if err == nil {
 		r.result.Outcome = "invalid_response"
@@ -215,7 +230,7 @@ func page(c *config.Config, u *User, name string, actions []config.Action, reque
 	for worker := range min(8, len(requests)) {
 		wg.Go(func() {
 			for i := worker; i < len(requests); i += 8 {
-				replies[i] = fetch(client, requests[i])
+				replies[i] = fetch(client, requests[i], u, name)
 			}
 		})
 	}
@@ -300,11 +315,6 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 		}
 		requests[i] = req
 	}
-	if observe, ok := ctx.Value(RequestObserverKey{}).(RequestObserver); ok {
-		for _, req := range requests {
-			defer observe(req, u, name)()
-		}
-	}
 	if client == nil {
 		client = http.DefaultClient
 	}
@@ -321,7 +331,7 @@ func Step(ctx context.Context, c *config.Config, u *User, name string, client *h
 	if len(a.Parallel) > 0 {
 		result = page(c, u, name, actions, requests, &local)
 	} else {
-		r := fetch(&local, requests[0])
+		r := fetch(&local, requests[0], u, name)
 		data = r.data
 		result = r.apply(c, u, name, a)
 	}
