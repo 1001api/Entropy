@@ -47,6 +47,11 @@ test('library distinguishes manual triggers and shows the current weight on the 
   assert.match(idle, /Manual only/)
   assert.doesNotMatch(idle, /Random start| disabled=/)
   world.events.push({ ...event, start: '2026-03-02T10:00:00Z', end: '2026-03-02T11:00:00Z', intensity: 0.5, manual: true })
+  const overview = render(world)
+  assert.doesNotMatch(overview, /<details|<button/)
+  assert.match(overview, /Manage events/)
+  assert.match(overview, /55m remaining/)
+  assert.match(overview, /Building.*50% intensity.*<svg/)
   const active = render(world, 'running')
   for (const text of ['50% intensity', '×2 when eligible', 'Pause alert', 'Stop alert', 'aria-label="Trigger alert" disabled']) {
     assert.ok(active.includes(text), active)
@@ -58,7 +63,7 @@ test('library distinguishes manual triggers and shows the current weight on the 
   assert.match(paused, /Stop alert/)
   assert.match(paused, /55m remaining/)
   assert.doesNotMatch(paused, /×2 when eligible/)
-  assert.match(render(world), /Paused/)
+  assert.match(render(world), /Paused.*At pause.*50% intensity/)
 })
 
 test('annual fare events display their date and midnight boundary', () => {

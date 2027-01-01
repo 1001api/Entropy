@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pause, Play, Square } from 'lucide-react'
-import { Summary, button, card, link, title, number, percent } from './common'
+import { button, card, link, title, number, percent } from './common'
 import { simulation } from './simulation'
 
 const sectionTitle = 'mr-auto text-base font-semibold tracking-tight'
@@ -24,7 +24,7 @@ function Intensity({ event, now }) {
   const x = Math.min(100, ((now - start) / 1000 / length) * 100)
   const phase = x < up ? 'Building' : x > down ? 'Fading' : 'At peak'
   return (
-    <div className="col-span-full text-teal-800">
+    <div className={event.paused_at ? 'col-span-full text-amber-800' : 'col-span-full text-teal-800'}>
       <p className="flex justify-between gap-2 text-xs font-medium">
         <span>{event.paused_at ? 'At pause' : phase}</span><span>{percent(event.intensity)} intensity</span>
       </p>
@@ -39,15 +39,14 @@ function Intensity({ event, now }) {
 
 export function WorldEvents({ world, onChange, disabled }) {
   if (!world?.events) return null
-  const detailed = !!onChange
   // The snapshot carries timestamps in the scenario timezone.
   const clock = value => value.slice(11, 16)
   const endClock = event => event.end.slice(0,10) !== event.start.slice(0,10) && clock(event.end) === '00:00' ? '24:00' : clock(event.end)
   return (
     <section className={card}>
       <header className="flex items-center gap-3">
-        <h2 className={sectionTitle}>{detailed ? 'Current events' : 'World events'}</h2>
-        {!detailed && <a className={link} href="#world">Manage events</a>}
+        <h2 className={sectionTitle}>{onChange ? 'Current events' : 'World events'}</h2>
+        {!onChange && <a className={link} href="#world">Manage events</a>}
       </header>
       {!world.events.length && <p className={note}>No active world events</p>}
       {world.events.map(event => {
@@ -74,16 +73,9 @@ export function WorldEvents({ world, onChange, disabled }) {
               <p>No early check-ins or weight changes configured.</p>}
           </div>
         )
-        if (!detailed) return (
-          <details key={event.name} className="group mt-2 border-t border-slate-200">
-            <Summary meta={<>{status} · {remaining} remaining{event.intensity != null && !paused && ' · ' + percent(event.intensity) + ' intensity'}</>}>
-              <span className="block first-letter:uppercase">{name}</span>
-            </Summary>
-            <div className="px-2 pb-2">{details}</div>
-          </details>
-        )
         return (
-          <article key={event.name} className="mt-4 grid gap-4 border-t border-slate-200 pt-4 [overflow-wrap:anywhere] sm:grid-cols-2 xl:grid-cols-[2fr_3fr_auto]">
+          <article key={event.name} className={'mt-4 grid gap-4 border-t border-slate-200 pt-4 [overflow-wrap:anywhere] ' +
+            (onChange ? 'sm:grid-cols-2 xl:grid-cols-[2fr_3fr_auto]' : 'sm:grid-cols-[2fr_3fr]')}>
             <div>
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <h3 className="text-base font-semibold first-letter:uppercase">{name}</h3>
