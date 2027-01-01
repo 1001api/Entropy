@@ -37,7 +37,10 @@ func LocalHandler(local *store.Local, configPath string) http.Handler {
 		panic(err)
 	}
 	files := http.FileServerFS(assets)
-	mux.Handle("GET /{$}", files)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	})
 	mux.Handle("GET /assets/{file}", files)
 	mux.HandleFunc("GET /api/events/stream", d.stream)
 	mux.HandleFunc("GET /api/schedule", d.schedule)
