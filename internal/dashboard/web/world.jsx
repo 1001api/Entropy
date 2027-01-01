@@ -6,6 +6,13 @@ import { simulation } from './simulation'
 const sectionTitle = 'mr-auto text-base font-semibold tracking-tight'
 const note = 'text-xs text-slate-600'
 const label = name => name.replaceAll('_', ' ')
+function calendar(event) {
+  if (event.annual) return 'Every ' + new Date('2000-' + event.annual + 'T00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+  if (event.monthly) return 'Monthly on day ' + event.monthly
+  const days = event.days?.join(', ')
+  if (event.dates) return [event.dates.join(' to '), days].filter(Boolean).join(' · ')
+  return days || 'Daily'
+}
 const duration = seconds => seconds % 60 ? seconds + 's' : seconds / 60 + 'm'
 
 function Intensity({ event, now }) {
@@ -35,6 +42,7 @@ export function WorldEvents({ world, onEnd, disabled, readOnly }) {
   const now = Date.parse(world.simulation_time)
   // The snapshot carries timestamps in the scenario timezone.
   const clock = value => value.slice(11, 16)
+  const endClock = event => event.end.slice(0,10) !== event.start.slice(0,10) && clock(event.end) === '00:00' ? '24:00' : clock(event.end)
   return (
     <section className={card}>
       <header className="flex items-center gap-3">
@@ -52,7 +60,7 @@ export function WorldEvents({ world, onEnd, disabled, readOnly }) {
                 {label(event.name)} · {event.manual ? 'Manual' : 'Scheduled'}
               </h3>
               <p className="flex flex-wrap gap-x-3">
-                <span>{clock(event.start)}–{clock(event.end)} {world.timezone}</span>
+                <span>{clock(event.start)}–{endClock(event)} {world.timezone}</span>
                 <span>{remaining} remaining</span>
               </p>
               <p className={note}>
@@ -89,7 +97,7 @@ function EventTemplate({ event, active, disabled, onTrigger }) {
         <h3 className="font-semibold first-letter:uppercase">{label(event.name)}</h3>
         <p className="mt-1 text-slate-600">{event.personas?.map(label).join(', ') || 'All visitors'} · {percent(event.reach)} reach</p>
         <p className={note}>{event.chance === 0 ? 'Manual only' :
-          (event.days?.join(', ') || 'Daily') + ' · ' + event.between.join('–') + ' · ' + percent(event.chance) + ' chance'}</p>
+          calendar(event) + ' · ' + event.between.join('–') + ' · ' + percent(event.chance) + ' chance'}</p>
         {event.chance > 0 && event.min_duration && <p className={note}>Random start · {duration(event.min_duration)}–{duration(event.duration)}</p>}
       </div>
       <div className="space-y-1">
@@ -161,7 +169,7 @@ export function WorldPage({ current, state, stream, readOnly }) {
         ) : (
           <>
             <p className="mb-4 mt-1 max-w-3xl text-slate-600">
-              {readOnly ? 'Events run automatically in this read-only demo. They change rider demand while the simulated API keeps its own timetable.' : (
+              {readOnly ? 'Events run automatically in this read-only demo. Some events also change service on the bundled transit network.' : (
                 <>
                   {state !== 'running' ? 'Start or resume the simulation to trigger events. ' : ''}
                   Triggering bypasses the schedule and can increase traffic immediately. Use simulated durations such as 30m or 2h.

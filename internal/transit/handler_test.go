@@ -19,7 +19,7 @@ func TestTimetable(t *testing.T) {
 		t.Fatal("service levels")
 	}
 	for _, v := range routes {
-		for b := range runs(v, now) {
+		for b := range regular.runs(v, now) {
 			if b.start.After(now) {
 				continue
 			}
@@ -27,7 +27,7 @@ func TestTimetable(t *testing.T) {
 				if b.at(i).Before(now) {
 					continue
 				}
-				board := arrivals(b.stops[i], now)
+				board := regular.arrivals(b.stops[i], now)
 				if !slices.ContainsFunc(board, func(a arrival) bool {
 					return a.Vehicle == b.id() && a.At.Equal(b.at(i)) && a.Destination == b.Destination
 				}) {
@@ -37,10 +37,10 @@ func TestTimetable(t *testing.T) {
 			}
 		}
 	}
-	if len(arrivals("unknown", now)) != 0 {
+	if len(regular.arrivals("unknown", now)) != 0 {
 		t.Fatal("phantom stop")
 	}
-	for _, a := range arrivals("blok-m", now) {
+	for _, a := range regular.arrivals("blok-m", now) {
 		if a.Route != "1" || a.Destination != "kota" {
 			t.Fatal(a)
 		}
@@ -49,13 +49,13 @@ func TestTimetable(t *testing.T) {
 		t.Fatal("shared corridor 13 stop", ids)
 	}
 	for id, endpoints := range map[string][2]string{"13": {"ciledug", "tegal-mampang"}, "13B": {"puri-beta", "pancoran"}} {
-		if !slices.ContainsFunc(arrivals(endpoints[0], now), func(a arrival) bool {
+		if !slices.ContainsFunc(regular.arrivals(endpoints[0], now), func(a arrival) bool {
 			return a.Route == id && a.Destination == endpoints[1]
 		}) {
 			t.Fatal("missing direct service", id, endpoints)
 		}
 	}
-	path := plan("blok-m", "jis", now)
+	path := regular.plan("blok-m", "jis", now)
 	if len(path) < 2 || path[0].From != "blok-m" || path[len(path)-1].To != "jis" {
 		t.Fatal(path)
 	}
@@ -208,14 +208,14 @@ func TestAccountRecovery(t *testing.T) {
 func BenchmarkPlan(b *testing.B) {
 	now := time.Date(2026, 3, 2, 8, 2, 30, 0, jakarta)
 	for b.Loop() {
-		plan("blok-m", "jis", now)
+		regular.plan("blok-m", "jis", now)
 	}
 }
 
 func TestAmari(t *testing.T) {
 	night := time.Date(2026, 3, 2, 2, 0, 0, 0, jakarta)
-	lines := network(night)
-	if len(lines) != 14 || len(arrivals("ciledug", night)) != 0 || len(plan("ciledug", "asean", night)) != 0 {
+	lines := regular.network(night)
+	if len(lines) != 14 || len(regular.arrivals("ciledug", night)) != 0 || len(regular.plan("ciledug", "asean", night)) != 0 {
 		t.Fatal("unexpected night service")
 	}
 	for _, line := range lines {
@@ -224,12 +224,12 @@ func TestAmari(t *testing.T) {
 		}
 	}
 	for _, pair := range [][2]string{{"puri-beta", "tegal-mampang"}, {"tegal-mampang", "puri-beta"}} {
-		legs := plan(pair[0], pair[1], night)
+		legs := regular.plan(pair[0], pair[1], night)
 		if len(legs) != 1 || legs[0].Route != "13" || legs[0].Departure != night {
 			t.Fatal(legs)
 		}
 	}
-	if board := arrivals("blok-m", night); len(board) < 2 || board[1].Minutes != 15 {
+	if board := regular.arrivals("blok-m", night); len(board) < 2 || board[1].Minutes != 15 {
 		t.Fatal(board)
 	}
 	for _, hour := range []int{22, 5} {
@@ -237,7 +237,7 @@ func TestAmari(t *testing.T) {
 		for _, id := range []string{"13", "13B"} {
 			v, _ := find(id)
 			previous, departing := 0, 0
-			for b := range runs(v, now) {
+			for b := range regular.runs(v, now) {
 				if b.start.After(now) {
 					continue
 				}
@@ -259,7 +259,7 @@ func TestAmari(t *testing.T) {
 				t.Fatal(hour, id, previous, departing)
 			}
 		}
-		if len(network(now)) != 15 {
+		if len(regular.network(now)) != 15 {
 			t.Fatal("missing transition trips", hour)
 		}
 	}
@@ -284,6 +284,170 @@ func TestNightAPI(t *testing.T) {
 		h.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
 		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.want) {
 			t.Fatal(tc.path, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestVenuePlans(t *testing.T) {
+	c, err := config.Load("../../examples/transjakarta/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var now time.Time
+	server := httptest.NewServer(handler(t.TempDir(), func() time.Time { return now }))
+	defer server.Close()
+	c.BaseURL = server.URL
+	for _, e := range c.Events {
+		*e.Reach = 1
+		*e.Chance = 1
+	}
+	for _, tc := range []struct {
+		name, from, to, route string
+		day, hour             int
+	}{
+		{"gbk_concert_arrivals", "blok-m", "senayan", "1", 6, 17},
+		{"gbk_concert_exit", "senayan", "pluit", "1", 6, 21},
+		{"jis_match", "senen", "jis", "14", 5, 17},
+		{"ancol_outing", "pluit", "ancol", "12", 7, 10},
+	} {
+		now = time.Date(2027, 3, tc.day, tc.hour, 35, 0, 0, c.Zone)
+		for i := range c.Events {
+			event := &c.Events[i]
+			if event.Name == tc.name && len(event.Duration) > 0 {
+				o, _ := event.ActiveAt(now, 94)
+				now = o.Start.Add(20 * time.Minute)
+			}
+		}
+		u, err := simulation.NewUser(c, 800, 94)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := "journeys." + tc.name
+		weights := func(at time.Time) float64 { return u.Explain(c, at)["weights"].(map[string]float64)[name] }
+		if weights(now) <= 0 || weights(now.AddDate(0, 0, 1)) != 0 {
+			t.Fatal(name, now)
+		}
+		u.LastStep = now
+		res, err := simulation.Step(t.Context(), c, &u, name, server.Client())
+		if err != nil || !res.Success || res.Metrics[tc.name+"_plans"] != 1 || res.Metrics["planned_trips"] != 1 {
+			t.Fatal(name, res, err)
+		}
+		for field, want := range map[string]string{"route_id": tc.route, "origin": tc.from, "destination": tc.to} {
+			got, err := config.Resolve("$session."+field, u.Vars)
+			if err != nil || got != want {
+				t.Error(name, field, got, want, err)
+			}
+		}
+		if tc.name == "gbk_concert_exit" {
+			legs := regular.plan(tc.from, tc.to, now)
+			if len(legs) != 2 || legs[1].Route != "9" || legs[1].From != "semanggi" {
+				t.Error(legs)
+			}
+		}
+		after := u.Explain(c, now)["weights"].(map[string]float64)
+		if after[name] != 0 || after["account.wallet"] == 0 {
+			t.Fatal("venue trip did not unlock wallet", name)
+		}
+	}
+}
+
+func TestAnniversaryTicket(t *testing.T) {
+	now := time.Date(2027, 6, 22, 6, 10, 0, 0, jakarta)
+	server := httptest.NewServer(handler(t.TempDir(), func() time.Time { return now }))
+	defer server.Close()
+	c, err := config.Load("../../examples/transjakarta/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.BaseURL = server.URL
+	u, err := simulation.NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.LastStep = now
+	step := func(name string) simulation.Result {
+		t.Helper()
+		res, err := simulation.Step(t.Context(), c, &u, name, server.Client())
+		if err != nil || !res.Success {
+			t.Fatal(name, res, err)
+		}
+		return res
+	}
+	step("register")
+	step("transit.network")
+	step("transit.choose_route")
+	step("journeys.plan")
+	step("journeys.plan")
+	if price, err := config.Resolve("$session.fare", u.Vars); err != nil || price != json.Number("1") {
+		t.Fatal("wrong quote", price, err)
+	}
+	step("account.wallet")
+	u.IdempotencyKey = "anniversary"
+	if result := step("journeys.buy"); result.Metrics["fares_idr"] != 1 {
+		t.Fatal(result)
+	}
+	step("account.wallet")
+	if balance, err := config.Resolve("$memory.balance", u.Vars); err != nil || balance != json.Number("4999") {
+		t.Fatal("wrong charge", balance, err)
+	}
+	if fare(httptest.NewRequest("GET", "/service", nil), now.AddDate(0, 0, 1)) != 2000 {
+		t.Fatal("promotion outlived anniversary")
+	}
+}
+
+func TestTrafficDisruptions(t *testing.T) {
+	now := time.Date(2027, 1, 4, 12, 20, 0, 0, jakarta)
+	h := handler(t.TempDir(), func() time.Time { return now })
+	var traffic Traffic = func(at time.Time) Conditions {
+		return Conditions{Demonstration: !at.Before(now) && at.Before(now.Add(time.Hour))}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, WithTraffic(httptest.NewRequest("GET", "/service", nil), traffic))
+	var service struct {
+		Status  string
+		Headway int `json:"headway_minutes"`
+		Alerts  []object
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &service); err != nil || service.Status != "disrupted" || service.Headway != 20 || len(service.Alerts) != len(routes) {
+		t.Fatal(err, service)
+	}
+	for _, v := range routes {
+		var slots []int
+		for b := range traffic.runs(v, now) {
+			if b.Direction != "outbound" || b.start.Before(now) {
+				continue
+			}
+			slot := int(b.start.Sub(now).Minutes())
+			slots = append(slots, slot)
+			want := 0
+			if disrupted(v, b.start) {
+				want += 12
+			}
+			if slot < 60 {
+				want += 24
+			}
+			if b.Delay != want || slot < 60 && b.Crowding != "crowded" {
+				t.Fatal(b)
+			}
+		}
+		if !slices.Equal(slots, []int{0, 20, 40, 60}) {
+			t.Fatal(v.ID, slots)
+		}
+	}
+	for stop, cond := range map[string]Conditions{"grogol": {Flood: true}, "bundaran-hi": {CarFree: true}} {
+		var closure Traffic = func(time.Time) Conditions { return cond }
+		if len(closure.arrivals(stop, now)) != 0 || len(closure.plan(stop, "blok-m", now)) != 0 {
+			t.Fatal("closed stop in service", stop)
+		}
+		for _, id := range serving(stop) {
+			v, _ := find(id)
+			line, _ := cond.service(v, now)
+			if slices.Contains(line.Stops, stop) || line.Minutes <= v.Minutes {
+				t.Fatal(line)
+			}
+		}
+		if len(regular.arrivals(stop, now)) == 0 {
+			t.Fatal("stop failed to reopen", stop)
 		}
 	}
 }

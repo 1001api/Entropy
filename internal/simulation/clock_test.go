@@ -285,3 +285,28 @@ func TestRainModifier(t *testing.T) {
 		t.Fatal("rain bypassed cooldown")
 	}
 }
+
+func TestPaydayAdvanceTopUp(t *testing.T) {
+	c, err := config.Load("../../examples/transjakarta/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c.Events {
+		if e.Name == "payday" {
+			*e.Reach = 1
+		}
+	}
+	for _, tc := range []struct {
+		day, balance int
+		want         bool
+	}{
+		{24, 5000, false}, {25, 5000, true}, {25, 15000, false}, {25, 25000, false},
+	} {
+		now := time.Date(2027, 1, tc.day, 12, 0, 0, 0, c.Zone)
+		vars := c.DecisionVars(map[string]any{"memory": map[string]any{"balance": tc.balance}}, now, "office_commuters", 95, 94)
+		ok, err := config.Match(c.Actions["account.top_up"].Requires, vars)
+		if err != nil || ok != tc.want {
+			t.Fatal(tc, ok, err)
+		}
+	}
+}

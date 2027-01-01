@@ -302,7 +302,7 @@ function Network({ lines, rows, focus, select }) {
         <p className="mt-2">
           {current.id} · {current.stops.map(label).join(' → ')}
           <br />
-          {current.buses.length} buses · {current.alert ? 'Service disruption' : 'Regular service'}
+          {current.buses.length} buses · {current.reason || (current.alert ? 'Service disruption' : 'Regular service')}
         </p>
       )}
       {!current &&
@@ -310,7 +310,7 @@ function Network({ lines, rows, focus, select }) {
           .filter((l) => l.alert)
           .map((l) => (
             <p className="mt-2 text-amber-800" key={l.id}>
-              Disruption on corridor {l.id} · {l.name}
+              {l.reason || 'Service disruption'} · Corridor {l.id} · {l.name}
             </p>
           ))}
     </section>

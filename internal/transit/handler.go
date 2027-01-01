@@ -1,6 +1,7 @@
 package transit
 
 import (
+	"context"
 	"encoding/json"
 	"math/rand/v2"
 	"net/http"
@@ -32,7 +33,36 @@ func send(w http.ResponseWriter, status int, data any) {
 
 func failure(w http.ResponseWriter, status int, code string) { send(w, status, object{"code": code}) }
 
-func fare(now time.Time) int {
+type trafficKey struct{}
+
+func WithTraffic(r *http.Request, t Traffic) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), trafficKey{}, t))
+}
+
+var regular Traffic = func(time.Time) Conditions { return Conditions{} }
+
+func trafficFor(r *http.Request) Traffic {
+	if traffic, ok := r.Context().Value(trafficKey{}).(Traffic); ok {
+		return traffic
+	}
+	return regular
+}
+
+type rideTimeKey struct{}
+
+// WithRideTime lets the bundled demo price tickets on the rider's simulated date.
+func WithRideTime(r *http.Request, at time.Time) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), rideTimeKey{}, at))
+}
+
+func fare(r *http.Request, now time.Time) int {
+	day := now
+	if at, ok := r.Context().Value(rideTimeKey{}).(time.Time); ok {
+		day = at.In(jakarta)
+	}
+	if day.Month() == time.June && day.Day() == 22 {
+		return 1
+	}
 	if now.Hour() >= 5 && now.Hour() < 7 {
 		return 2000
 	}
@@ -50,7 +80,7 @@ func handler(dir string, clock func() time.Time) http.Handler {
 		now := clock()
 		out := []object{}
 		for _, v := range routes {
-			v, interval := v.service(now)
+			v, interval := trafficFor(r)(now).service(v, now)
 			if interval == 0 {
 				continue
 			}
@@ -69,7 +99,7 @@ func handler(dir string, clock func() time.Time) http.Handler {
 			return
 		}
 		now := clock()
-		v, interval := v.service(now)
+		v, interval := trafficFor(r)(now).service(v, now)
 		if interval == 0 {
 			failure(w, 422, "ROUTE_CLOSED")
 			return
@@ -103,13 +133,17 @@ func handler(dir string, clock func() time.Time) http.Handler {
 			return
 		}
 		vehicles := []object{}
-		for b := range runs(v, now) {
+		traffic := trafficFor(r)
+		for b := range traffic.runs(v, now) {
 			if b.start.After(now) {
 				continue
 			}
 			i := 1
-			for !b.at(i).After(now) {
+			for i < len(b.stops) && (!b.at(i).After(now) || traffic(b.at(i)).closed(b.stops[i])) {
 				i++
+			}
+			if i == len(b.stops) {
+				continue
 			}
 			vehicles = append(vehicles, object{
 				"id": b.id(), "route_id": b.Route, "direction": b.Direction, "destination": b.Destination,
@@ -130,14 +164,14 @@ func handler(dir string, clock func() time.Time) http.Handler {
 		now := clock()
 		ids = slices.DeleteFunc(ids, func(id string) bool {
 			v, _ := find(id)
-			line, interval := v.service(now)
+			line, interval := trafficFor(r)(now).service(v, now)
 			return interval == 0 || !slices.Contains(line.Stops, stop)
 		})
 		send(w, 200, object{"id": stop, "routes": ids, "interchange": len(ids) > 1})
 	})
 	mux.HandleFunc("GET /stops/{stop}/arrivals", func(w http.ResponseWriter, r *http.Request) {
 		stop := r.PathValue("stop")
-		list := arrivals(stop, clock())
+		list := trafficFor(r).arrivals(stop, clock())
 		if len(list) == 0 && len(serving(stop)) > 0 {
 			send(w, 200, object{"stop": stop, "arrivals": []arrival{}})
 			return
@@ -155,7 +189,7 @@ func handler(dir string, clock func() time.Time) http.Handler {
 			return
 		}
 		now := clock()
-		legs := plan(from, to, now)
+		legs := trafficFor(r).plan(from, to, now)
 		if len(legs) == 0 {
 			failure(w, 422, "NO_CONNECTION")
 			return
@@ -163,7 +197,7 @@ func handler(dir string, clock func() time.Time) http.Handler {
 		send(w, 200, object{
 			"from": from, "to": to, "legs": legs, "boarding_route": legs[0].Route,
 			"transfers": len(legs) - 1, "duration_minutes": minutes(legs[len(legs)-1].Arrival.Sub(now)),
-			"fare_idr": fare(now),
+			"fare_idr": fare(r, now),
 		})
 	})
 	mux.HandleFunc("GET /service", func(w http.ResponseWriter, r *http.Request) {
@@ -174,13 +208,20 @@ func handler(dir string, clock func() time.Time) http.Handler {
 		} else if overnight(now) {
 			status = "overnight"
 		}
+		conditions := trafficFor(r)(now)
 		alerts := []object{}
 		for _, v := range routes {
-			if disrupted(v, now) {
+			if delay, reason := conditions.impact(v); delay > 0 {
+				status = "disrupted"
+				if disrupted(v, now) {
+					delay += 12
+				}
+				alerts = append(alerts, object{"route_id": v.ID, "delay_minutes": delay, "message": reason})
+			} else if disrupted(v, now) {
 				alerts = append(alerts, object{"route_id": v.ID, "delay_minutes": 12, "message": "Roadworks slowing departures", "until": now.Truncate(time.Hour).Add(15 * time.Minute)})
 			}
 		}
-		send(w, 200, object{"status": status, "updated_at": now, "headway_minutes": headway(now), "fare_idr": fare(now), "alerts": alerts})
+		send(w, 200, object{"status": status, "updated_at": now, "headway_minutes": conditions.interval(headway(now)), "fare_idr": fare(r, now), "alerts": alerts})
 	})
 	a := &accounts{dir: dir, clock: clock}
 	for _, pattern := range []string{

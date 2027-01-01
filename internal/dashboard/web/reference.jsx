@@ -70,8 +70,11 @@ const yaml = {
   },
   'Window fields for periods, events and routines': {
     name: 'Required identifier for the period, activity or event. Event names must be unique.',
-    between: 'Required pair of distinct HH:MM strings, for example ["23:00", "01:00"]. Includes the start and excludes the end.',
+    between: 'Required pair of distinct HH:MM strings, for example ["23:00", "01:00"]. Includes the start and excludes the end. Use 24:00 for an end at midnight.',
     days: 'Nonempty list chosen from mon, tue, wed, thu, fri, sat, sun. Defaults to every day. Overnight windows belong to the start day.',
+    monthly: 'Event only. Day of the month from 1 to 31. Skips shorter months. Use without days, annual or dates.',
+    dates: 'Event only. Inclusive [YYYY-MM-DD, YYYY-MM-DD] range of opening dates. Can combine with days.',
+    annual: 'Event only. Optional MM-DD date in the scenario timezone, repeated each year. Replaces days. Overnight windows use the opening date.',
     duration: 'Event only. Optional [minimum, maximum] durations such as [20m, 1h]. Randomizes length and start within the window. Omit to use the full window.',
     ramp_up: 'Event only. Time to reach peak weight. Ramp and decay together must fit the shortest duration.',
     decay: 'Event only. Time to return to normal weight before expiry. Direct event modifiers scale with intensity. Compound rules use their own thresholds.',

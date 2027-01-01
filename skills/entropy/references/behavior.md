@@ -105,7 +105,14 @@ modifiers:
 
 Use a unique name and two distinct local HH:MM times. Windows include the
 start and exclude the end. Overnight windows belong to the opening day.
-Omit days for daily events. The world draws once per opening date. Chance
+Omit days for daily events. For a yearly event, use `annual: "06-22"`
+instead of days. The date uses MM-DD in the scenario timezone. February
+29 applies only in leap years. Use `monthly: 25` for a day of the month
+(1–31). Months without that day are skipped. Use `dates: ["2027-02-08",
+"2027-03-09"]` to limit opening dates to an inclusive range, optionally
+with `days`. Neither `annual` nor `monthly` combines with other calendar rules.
+Use `between: ["00:00", "24:00"]` for
+a full day. The world draws once per opening date. Chance
 and reach each default to 1 and accept 0 through 1. Omit personas for all
 visitors. Each targeted visitor has a stable chance of being reached for
 that occurrence. Only reached visitors see the flag as true, and only

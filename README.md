@@ -42,7 +42,29 @@ The container runs `entropy demo` and starts traffic immediately. The bundled Tr
 
 Redeploy to apply changes. The target URL is public. The scenario sends registration, wallet, ticket and feedback writes. Only point it at a disposable implementation of these endpoints. Entropy binds saved visitors to their original origin. Use a separate volume for a different origin and keep the existing volume for the original target. Ordinary `entropy run` remains local and editable.
 
-Open **Monitor → World events** (`/#world`) for automatic events and their expected effects on simulated demand. Overnight connections run daily from 00:00 to 00:45 Jakarta simulation time. Morning rain has a 45% daily chance between 06:00 and 09:30. A service alert starts at a random time each afternoon or evening and lasts 30–60 minutes within 16:30–20:00. These events influence rider choices and leave the API timetable unchanged. Public viewers cannot trigger or end events.
+Open **Monitor → World events** (`/#world`) for automatic events and their expected effects on simulated demand. Overnight connections run daily from 00:00 to 00:45 Jakarta simulation time. Morning rain has a 45% daily chance between 06:00 and 09:30. A service alert starts at a random time each afternoon or evening and lasts 30–60 minutes within 16:30–20:00. Public viewers cannot trigger or end events.
+
+These are fictional scenarios. Times, delays and probabilities are illustrative. The bundled demo changes both rider decisions and service.
+
+| Event | Jakarta simulation time | What to look for |
+| --- | --- | --- |
+| GBK concert arrivals | Saturday 16:00–19:00 | Students and flexible riders plan Blok M → Senayan on corridor 1. Check-ins spread over 90 minutes. |
+| GBK concert exit | Saturday 21:30–23:00 | A separate sample of riders checks in over 12 minutes. Senayan → Pluit can involve a transfer from corridor 1 to 9 at Semanggi. |
+| JIS match | Friday 16:30–19:00, 50% chance | A 60–120 minute wave of requests for Senen → Jakarta International Stadium on corridor 14. |
+| Ancol outing | Sunday 08:00–12:00 | Leisure trips from Pluit to Ancol on corridor 12 build over the morning. |
+| Jakarta anniversary | 22 June, all day | The bundled API quotes and charges Rp1. Planning and purchase weights rise. Compare tickets, fares and top-ups. |
+| Car Free Day | Sunday 06:00–11:00 | Corridor 1 skips Bundaran HI and takes 8 minutes longer. Riders compare stops. |
+| Flash flood | Daily 18% chance, 45–120 minutes within 12:00–21:00 | Grogol closes. Corridors 3, 8 and 9 take 18 minutes longer. |
+| Ramadan commute | 8 February–9 March 2027, 15:30–18:00 | Office commuters and students plan earlier returns before iftar. Update this example window each year. |
+| New Year’s Eve | 31 December 23:30–1 January 01:00 | Check Bundaran HI arrivals and `new_year_eve_plans` for Monas → Blok M. |
+| Payday | 25th of each month, 08:00–20:00 | Riders with less than Rp15,000 may top up Rp20,000 before planning a trip. |
+| Mass demonstration | Weekdays 6% chance, 90–180 minutes within 10:00–19:00 | All operating corridors skip alternate departures. New trips take 24 extra minutes. Service checks increase and ticket purchases become less likely. |
+
+In the bundled demo, rider reach controls who reacts proactively. Everyone encounters the same service changes. The API maps each scheduled departure to simulation time. Buses already underway keep their trip duration, and closed stops are unavailable for boarding, transfers and destinations. When disruptions overlap, the largest event delay applies alongside ordinary peak and roadwork delays. The standalone sample server and external targets keep their own timetables.
+
+Look for `gbk_concert_arrivals_plans`, `gbk_concert_exit_plans`, `jis_match_plans` and `ancol_outing_plans` in custom counters. They count successful plans. Each venue plan can lead to the ordinary arrival, wallet and ticket decisions. The two GBK waves sample audiences independently. The [Senayan stop represents GBK](https://www.antaranews.com/berita/4192572/halte-transjakarta-gbk-resmi-berubah-nama-jadi-halte-senayan-bank-dki) in this simplified network.
+
+The annual fare models the [22 June 2025 Jakarta anniversary promotion](https://www.antaranews.com/berita/4912785/tarif-mrt-lrt-dan-transjakarta-hanya-rp1-saat-hut-jakarta-22-juni/). Repeating it every year is a demo assumption. In the bundled demo the promotion follows the simulated Jakarta date, even at accelerated speed. The standalone sample API uses Jakarta wall time. Manually triggering an event in a local run changes rider demand only. External targets control their own prices.
 
 Open **Monitor → Target application** (`/#target`) to see HTTP exchanges received by the bundled API. Select a request to pause the view, inspect public response fields and follow the visitor back into Entropy. Pausing only stops updates in that tab. The API keeps the latest 200 exchanges in memory and streams batches once a second. It omits raw headers, query strings and bodies. The map shows direct stop and corridor requests over scheduled service, with bus positions refreshed every ten seconds. The target view is unavailable with an external target.
 
@@ -124,7 +146,7 @@ The [scenario](examples/transjakarta/entropy.yaml) uses the endpoints of [TransJ
 | Route preferences | Four personas follow different routines. Ranked route IDs, persistent interests, learned rewards and saved favorites influence later visits. |
 | Stop comparisons | A stop page fetches stop details and arrivals in parallel. A wait of at least eight minutes can trigger two more arrival checks at distinct stops. |
 | Trip planning | The planner minimizes arrival time across scheduled runs with five minutes to change buses. Entropy reads the destination stop in a dependent second request. Check `planned_trips` and `transfers`. |
-| Wallet and ticket | Protected actions trigger registration, login or token refresh. A synthetic wallet starts with Rp5,000. Trips cost Rp2,000 from 05:00 until 07:00 and Rp3,500 otherwise. A rider can add Rp20,000 or recover after a declined tap. Compare `tickets`, `fares_idr`, `declined_taps` and `topups`. |
+| Wallet and ticket | Protected actions trigger registration, login or token refresh. A synthetic wallet starts with Rp5,000. Trips normally cost Rp2,000 from 05:00 until 07:00 and Rp3,500 otherwise. The simulated 22 June fare is Rp1. A rider can add Rp20,000 or recover after a declined tap. Compare `tickets`, `fares_idr`, `declined_taps` and `topups`. |
 | After boarding | The ticket duration adds a pause capped at two hours, subject to the visit budget. On later visits riders can review history, rate a trip and plan a return from their last destination. Track these plans with `return_plans`. Compare `stars` and `reviews`. |
 | Delays and failures | One corridor gets a 12-minute delay on departures in the first 15 minutes of each hour. Its vehicle feed returns HTTP 503 with `Retry-After` during the first minute. Look for `alerts_opened`, `arrival_checks` and `wait_minutes`. A low balance is a separate HTTP 422 business rejection. |
 

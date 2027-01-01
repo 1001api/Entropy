@@ -12,21 +12,52 @@ import (
 )
 
 type WorldEvent struct {
-	Period          `yaml:",inline"`
-	Chance, Reach   *float64
-	Personas        []string
-	ReturnSpread    *time.Duration `yaml:"return_spread"`
-	ExpectedOutcome *string        `yaml:"expected_outcome"`
-	Duration        []time.Duration
-	RampUp          time.Duration `yaml:"ramp_up"`
-	Decay           time.Duration
-	Override        EventOverride `yaml:"-"`
-	key             uint64
+	Period              `yaml:",inline"`
+	Annual              string
+	Monthly             *int
+	Dates               []string
+	firstDate, lastDate int
+	month               time.Month
+	day                 int
+	Chance, Reach       *float64
+	Personas            []string
+	ReturnSpread        *time.Duration `yaml:"return_spread"`
+	ExpectedOutcome     *string        `yaml:"expected_outcome"`
+	Duration            []time.Duration
+	RampUp              time.Duration `yaml:"ramp_up"`
+	Decay               time.Duration
+	Override            EventOverride `yaml:"-"`
+	key                 uint64
 }
 
 func (e *WorldEvent) validate(personas []Persona) error {
 	if err := e.Period.validate(); err != nil {
 		return err
+	}
+	if e.Monthly != nil && (*e.Monthly < 1 || *e.Monthly > 31 || e.Days != nil || e.Annual != "" || e.Dates != nil) {
+		return errors.New("monthly requires a day from 1 to 31 without days, dates or annual")
+	}
+	if e.Dates != nil {
+		if len(e.Dates) != 2 || e.Annual != "" {
+			return errors.New("dates requires two YYYY-MM-DD dates without annual")
+		}
+		for i, dest := range []*int{&e.firstDate, &e.lastDate} {
+			date, err := time.Parse(time.DateOnly, e.Dates[i])
+			if err != nil {
+				return errors.New("dates must use YYYY-MM-DD")
+			}
+			*dest = calendarDate(date)
+		}
+		if e.firstDate > e.lastDate {
+			return errors.New("dates must be in chronological order")
+		}
+	}
+	if e.Annual != "" {
+		date, err := time.Parse("01-02", e.Annual)
+		if err != nil || e.Days != nil {
+			return errors.New("annual requires an MM-DD date without days")
+		}
+		e.month, e.day = date.Month(), date.Day()
 	}
 	e.Chance = cmp.Or(e.Chance, new(1.0))
 	e.Reach = cmp.Or(e.Reach, new(1.0))
@@ -41,7 +72,7 @@ func (e *WorldEvent) validate(personas []Persona) error {
 			return fmt.Errorf("unknown persona %s", name)
 		}
 	}
-	window := time.Duration((e.end-e.start+1440)%1440) * time.Minute
+	window := e.window()
 	if e.Duration != nil {
 		if len(e.Duration) != 2 || e.Duration[0] <= 0 || e.Duration[0] > e.Duration[1] || e.Duration[1] > window {
 			return errors.New("duration requires [minimum, maximum] within the window")
@@ -72,7 +103,15 @@ func (e *WorldEvent) MaxDuration() time.Duration {
 	if len(e.Duration) > 0 {
 		return e.Duration[1]
 	}
-	return time.Duration((e.end-e.start+1440)%1440) * time.Minute
+	return e.window()
+}
+
+func (e *WorldEvent) window() time.Duration {
+	minutes := e.end - e.start
+	if minutes < 0 {
+		minutes += 1440
+	}
+	return time.Duration(minutes) * time.Minute
 }
 
 func (e *WorldEvent) ValidateDuration(duration time.Duration) error {
@@ -116,6 +155,10 @@ type Occurrence struct {
 
 // Clamp a missing local boundary to the clock change instead of opening early.
 func boundary(day time.Time, minute int) time.Time {
+	if minute == 1440 {
+		day = day.AddDate(0, 0, 1)
+		minute = 0
+	}
 	y, m, d := day.Date()
 	at := time.Date(y, m, d, 0, minute, 0, 0, day.Location())
 	if actual := at.Hour()*60 + at.Minute(); actual != minute {
@@ -128,11 +171,20 @@ func boundary(day time.Time, minute int) time.Time {
 	return at
 }
 
+func calendarDate(t time.Time) int { return t.Year()*1000 + t.YearDay() }
+
 func (e *WorldEvent) on(day time.Time, worldSeed int64) (Occurrence, bool) {
-	if !e.days[day.Weekday()] || *e.Chance == 0 {
+	if !e.days[day.Weekday()] || *e.Chance == 0 || e.month != 0 && (day.Month() != e.month || day.Day() != e.day) {
 		return Occurrence{}, false
 	}
-	date := uint64(day.Year()*1000 + day.YearDay())
+	if e.Monthly != nil && day.Day() != *e.Monthly {
+		return Occurrence{}, false
+	}
+	keyDate := calendarDate(day)
+	if e.Dates != nil && (keyDate < e.firstDate || keyDate > e.lastDate) {
+		return Occurrence{}, false
+	}
+	date := uint64(keyDate)
 	r := rand.New(rand.NewPCG(uint64(worldSeed), e.key^date))
 	if r.Float64() >= *e.Chance {
 		return Occurrence{}, false

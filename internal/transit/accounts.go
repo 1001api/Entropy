@@ -239,12 +239,12 @@ func (rider *account) purchase(w http.ResponseWriter, r *http.Request, now time.
 			failure(w, 422, "INVALID_STOPS")
 			return nil
 		}
-		price := fare(now)
+		price := fare(r, now)
 		if rider.Balance < price {
 			send(w, 422, object{"code": "LOW_BALANCE", "balance": rider.Balance})
 			return nil
 		}
-		legs := plan(from, to, now)
+		legs := trafficFor(r).plan(from, to, now)
 		if len(legs) == 0 {
 			failure(w, 422, "NO_CONNECTION")
 			return nil

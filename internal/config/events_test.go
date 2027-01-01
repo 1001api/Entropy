@@ -138,3 +138,63 @@ func TestRandomEventCurve(t *testing.T) {
 		}
 	}
 }
+
+func TestAnnualEvent(t *testing.T) {
+	const defs = `simulation:
+  timezone: Asia/Jakarta
+  events:
+    - {name: birthday, annual: "06-22", between: ["00:00", "24:00"]}
+`
+	c, err := loadText(t, prefix+defs+inline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := &c.Events[0]
+	if event.MaxDuration() != 24*time.Hour {
+		t.Fatal(event.MaxDuration())
+	}
+	for _, year := range []int{2027, 2028} {
+		start := time.Date(year, 6, 22, 0, 0, 0, 0, c.Zone)
+		for _, d := range []time.Duration{-1, 0, 24*time.Hour - 1, 24 * time.Hour} {
+			_, ok := event.ActiveAt(start.Add(d), 94)
+			if ok != (d >= 0 && d < 24*time.Hour) {
+				t.Fatal(start, d, ok)
+			}
+		}
+	}
+	for _, bad := range []string{`"06-31"`, `"2027-06-22"`, `"06-22", days: [sat]`} {
+		if _, err := loadText(t, prefix+strings.Replace(defs, `"06-22"`, bad, 1)+inline); err == nil {
+			t.Error("accepted", bad)
+		}
+	}
+}
+
+func TestEventCalendar(t *testing.T) {
+	loadEvent := func(rule string) (*Config, error) {
+		return loadText(t, prefix+"simulation:\n  events:\n    - {name: special, "+rule+", between: [\"23:30\", \"01:00\"]}\n"+inline)
+	}
+	for rule, days := range map[string]map[string]bool{
+		"monthly: 31":                         {"2027-02-01": true, "2027-03-01": false},
+		`dates: ["2027-02-08", "2027-03-09"]`: {"2027-02-08": false, "2027-02-09": true, "2027-03-10": true, "2027-03-11": false},
+		`annual: "12-31"`:                     {"2028-01-01": true, "2028-01-02": false},
+	} {
+		c, err := loadEvent(rule)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for date, want := range days {
+			midnight, err := time.ParseInLocation(time.DateOnly, date, c.Zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := c.Events[0].ActiveAt(midnight, 94); ok != want {
+				t.Error(rule, date, ok)
+			}
+		}
+	}
+	for _, bad := range []string{"monthly: 0", "monthly: 32", "monthly: 2, days: [sun]", `dates: ["2027-03-01", "2027-02-28"]`, `dates: ["2027-02-30", "2027-03-01"]`, "dates: []"} {
+		if _, err := loadEvent(bad); err == nil {
+			t.Error("accepted", bad)
+		}
+	}
+}

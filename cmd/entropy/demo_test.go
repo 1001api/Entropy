@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	sim "entropy/internal/simulation"
+	"entropy/internal/store"
 	"entropy/internal/transit"
 )
 
@@ -30,8 +32,14 @@ func TestDemo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(c.Events) != 3 || *c.Events[2].Chance != 1 || len(c.Events[2].Duration) != 2 {
-			t.Fatal("missing automatic demo events")
+		events := map[string]bool{}
+		for _, e := range c.Events {
+			events[e.Name] = *e.Chance > 0
+		}
+		for _, name := range []string{"overnight_connections", "morning_rain", "service_alert", "gbk_concert_arrivals", "gbk_concert_exit", "jis_match", "ancol_outing", "jakarta_anniversary", "car_free_day", "flash_flood", "ramadan_commute", "new_year_eve", "payday", "mass_demonstration"} {
+			if !events[name] {
+				t.Errorf("missing automatic demo event %s", name)
+			}
 		}
 		if c.Size != size || c.Scale != scale || c.BaseURL != target {
 			t.Fatalf("unexpected demo config %d %g %s", c.Size, c.Scale, c.BaseURL)
@@ -98,5 +106,48 @@ func TestTargetFeed(t *testing.T) {
 	feed.total = len(feed.recent) + 1
 	if rows, _ := feed.batch(0); len(rows) != len(feed.recent) || rows[len(rows)-1].ID != e.ID {
 		t.Fatal("ring ordering")
+	}
+}
+
+func TestDemoAnniversaryFare(t *testing.T) {
+	var feed targetFeed
+	h := feed.wrap(transit.Handler(t.TempDir()))
+	rider := sim.User{ID: 1}
+	rider.LastStep = time.Date(2027, 6, 21, 17, 0, 0, 0, time.UTC)
+	for _, path := range []string{"/service", "/plan?from=blok-m&to=senayan"} {
+		r := httptest.NewRequest("GET", path, nil)
+		done := feed.observe(r, &rider, "test")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		done()
+		var reply struct {
+			Fare int `json:"fare_idr"`
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.Fare != 1 {
+			t.Fatal(path, w.Body.String())
+		}
+	}
+}
+
+func TestDemoTraffic(t *testing.T) {
+	c, err := load("../../examples/transjakarta/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := store.World{Wall: time.Now(), Virtual: time.Date(2027, 1, 2, 3, 0, 0, 0, c.Zone), Scale: 2, Seed: 94}
+	for i := range c.Events {
+		switch c.Events[i].Name {
+		case "mass_demonstration", "car_free_day", "flash_flood":
+			c.Events[i].Trigger(w.Virtual, time.Hour)
+		}
+	}
+	var feed targetFeed
+	feed.db.Store(&store.Local{World: w, Config: c})
+	traffic := feed.traffic()
+	if got := traffic(w.Wall); !got.Demonstration || !got.CarFree || !got.Flood {
+		t.Fatal(got)
+	}
+	if got := traffic(w.Wall.Add(30 * time.Minute)); got != (transit.Conditions{}) {
+		t.Fatal(got)
 	}
 }

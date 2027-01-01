@@ -6,15 +6,18 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	sim "entropy/internal/simulation"
+	"entropy/internal/store"
 	"entropy/internal/transit"
 )
 
 const traceHeader = "X-Entropy-Request-ID"
 
 type exchange struct {
+	rideTime                      time.Time
 	ID                            string
 	Visitor                       int64
 	Persona, Action, Method, Path string
@@ -25,6 +28,7 @@ type exchange struct {
 }
 
 type targetFeed struct {
+	db      atomic.Pointer[store.Local]
 	pending sync.Map
 	mu      sync.Mutex
 	recent  [200]exchange
@@ -34,7 +38,7 @@ type targetFeed struct {
 func (f *targetFeed) observe(r *http.Request, u *sim.User, action string) func() {
 	id := rand.Text()
 	r.Header.Set(traceHeader, id)
-	f.pending.Store(id, exchange{ID: id, Visitor: u.ID, Persona: u.Persona, Action: action, Method: r.Method})
+	f.pending.Store(id, exchange{rideTime: u.LastStep, ID: id, Visitor: u.ID, Persona: u.Persona, Action: action, Method: r.Method})
 	return func() { f.pending.Delete(id) }
 }
 
@@ -62,8 +66,39 @@ func (w *measuredResponse) Write(data []byte) (int, error) {
 	return n, err
 }
 
+// A plan visits many of the same departures. Cache only within this request.
+func (f *targetFeed) traffic() transit.Traffic {
+	db := f.db.Load()
+	if db == nil {
+		return func(time.Time) transit.Conditions { return transit.Conditions{} }
+	}
+	world, c, _ := db.DashboardState()
+	cache := map[time.Time]transit.Conditions{}
+	return func(at time.Time) transit.Conditions {
+		if cond, ok := cache[at]; ok {
+			return cond
+		}
+		now := world.At(at).In(c.Zone)
+		var cond transit.Conditions
+		for i := range c.Events {
+			e := &c.Events[i]
+			switch e.Name {
+			case "mass_demonstration":
+				_, cond.Demonstration = e.ActiveAt(now, world.Seed)
+			case "flash_flood":
+				_, cond.Flood = e.ActiveAt(now, world.Seed)
+			case "car_free_day":
+				_, cond.CarFree = e.ActiveAt(now, world.Seed)
+			}
+		}
+		cache[at] = cond
+		return cond
+	}
+}
+
 func (f *targetFeed) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = transit.WithTraffic(r, f.traffic())
 		value, ok := f.pending.LoadAndDelete(r.Header.Get(traceHeader))
 		if !ok {
 			next.ServeHTTP(w, r)
@@ -72,6 +107,9 @@ func (f *targetFeed) wrap(next http.Handler) http.Handler {
 		e := value.(exchange)
 		e.At = time.Now()
 		out := &measuredResponse{ResponseWriter: w}
+		if !e.rideTime.IsZero() {
+			r = transit.WithRideTime(r, e.rideTime)
+		}
 		next.ServeHTTP(out, r)
 		e.MS = float64(time.Since(e.At).Microseconds()) / 1000
 		e.Path = transit.PublicPath(r)
@@ -109,7 +147,7 @@ func (f *targetFeed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		events, total := f.batch(cursor)
 		payload := map[string]any{"events": events, "total": total}
 		if i%10 == 0 {
-			payload["lines"] = transit.Network()
+			payload["lines"] = f.traffic().Network()
 		}
 		data, err := json.Marshal(payload)
 		if err != nil {

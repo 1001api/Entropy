@@ -104,6 +104,46 @@ func disrupted(v route, t time.Time) bool {
 	return routes[t.Hour()%len(routes)].ID == v.ID && t.Minute() < 15
 }
 
+// Traffic resolves shared conditions at a departure or stop, independent of rider reach.
+type Traffic func(time.Time) Conditions
+
+type Conditions struct {
+	Demonstration, Flood, CarFree bool
+}
+
+func (c Conditions) closed(stop string) bool {
+	return c.Flood && stop == "grogol" || c.CarFree && stop == "bundaran-hi"
+}
+
+func (c Conditions) impact(v route) (int, string) {
+	switch {
+	case c.Demonstration:
+		return 24, "Citywide demonstration"
+	case c.Flood && slices.Contains(v.Stops, "grogol"):
+		return 18, "Flooding at Grogol"
+	case c.CarFree && v.ID == "1":
+		return 8, "Car Free Day diversion"
+	}
+	return 0, ""
+}
+
+func (c Conditions) interval(minutes int) int {
+	if c.Demonstration {
+		return 2 * minutes
+	}
+	return minutes
+}
+
+func (c Conditions) service(v route, now time.Time) (route, int) {
+	line, interval := v.service(now)
+	if c.Flood || c.CarFree {
+		line.Stops = slices.DeleteFunc(slices.Clone(line.Stops), c.closed)
+	}
+	delay, _ := c.impact(v)
+	line.Minutes += delay
+	return line, c.interval(interval)
+}
+
 type trip struct {
 	Route, Direction, Destination, Crowding string
 	Delay                                   int
@@ -122,7 +162,7 @@ func (b trip) at(i int) time.Time {
 
 // Derive the same bus runs for the map, stop boards and journey planner.
 // Once a bus leaves, changes to headway or traffic cannot move it backwards.
-func runs(v route, now time.Time) iter.Seq[trip] {
+func (traffic Traffic) runs(v route, now time.Time) iter.Seq[trip] {
 	return func(yield func(trip) bool) {
 		inbound := slices.Clone(v.Stops)
 		slices.Reverse(inbound)
@@ -132,6 +172,13 @@ func runs(v route, now time.Time) iter.Seq[trip] {
 				start = start.Truncate(time.Hour).Add(time.Hour)
 				continue
 			}
+			conditions := traffic(start)
+			// Drop alternate departures without changing the slots on either side of the event.
+			if conditions.Demonstration && (start.Hour()*60+start.Minute())/interval%2 == 1 {
+				start = start.Add(time.Duration(interval) * time.Minute)
+				continue
+			}
+			extra, _ := conditions.impact(v)
 			for _, direction := range []string{"outbound", "inbound"} {
 				stops := line.Stops
 				if direction == "inbound" {
@@ -140,6 +187,10 @@ func runs(v route, now time.Time) iter.Seq[trip] {
 				delay, load := 0, "seats"
 				if peak(start) {
 					delay, load = 6, "standing"
+				}
+				if extra > 0 {
+					delay += extra
+					load = "crowded"
 				}
 				if disrupted(v, start) {
 					delay += 12
@@ -167,19 +218,22 @@ type arrival struct {
 	Crowding    string    `json:"crowding"`
 }
 
-func arrivals(stop string, now time.Time) []arrival {
+func (traffic Traffic) arrivals(stop string, now time.Time) []arrival {
+	if traffic(now).closed(stop) {
+		return nil
+	}
 	var list []arrival
 	for _, v := range routes {
 		if !slices.Contains(v.Stops, stop) {
 			continue
 		}
-		for b := range runs(v, now) {
+		for b := range traffic.runs(v, now) {
 			i := slices.Index(b.stops, stop)
 			if i < 0 {
 				continue
 			}
 			at := b.at(i)
-			if i == len(b.stops)-1 || at.Before(now) || at.After(now.Add(time.Hour)) {
+			if i == len(b.stops)-1 || at.Before(now) || at.After(now.Add(time.Hour)) || traffic(at).closed(stop) {
 				continue
 			}
 			list = append(list, arrival{v.ID, stop, b.id(), b.Destination, minutes(at.Sub(now)), at, b.Crowding})
@@ -199,7 +253,10 @@ type leg struct {
 }
 
 // Keep the earliest arrival per hub, allowing five minutes to change buses.
-func plan(from, to string, now time.Time) []leg {
+func (traffic Traffic) plan(from, to string, now time.Time) []leg {
+	if traffic(now).closed(from) || traffic(now).closed(to) {
+		return nil
+	}
 	best := map[string][]leg{from: nil}
 	queue := []string{from}
 	for len(queue) > 0 {
@@ -217,20 +274,20 @@ func plan(from, to string, now time.Time) []leg {
 			if !slices.Contains(v.Stops, stop) {
 				continue
 			}
-			for b := range runs(v, ready) {
+			for b := range traffic.runs(v, ready) {
 				j := slices.Index(b.stops, stop)
 				if j < 0 {
 					continue
 				}
 				dep := b.at(j)
-				if dep.Before(ready) {
+				if dep.Before(ready) || traffic(dep).closed(stop) {
 					continue
 				}
 				for k := j + 1; k < len(b.stops); k++ {
 					next := b.stops[k]
 					old := best[next]
 					at := b.at(k)
-					if next == from || len(old) > 0 && !at.Before(old[len(old)-1].Arrival) {
+					if next == from || len(old) > 0 && !at.Before(old[len(old)-1].Arrival) || traffic(at).closed(next) {
 						continue
 					}
 					best[next] = append(slices.Clip(path), leg{b.id(), v.ID, stop, next, dep, at})
@@ -245,16 +302,16 @@ func plan(from, to string, now time.Time) []leg {
 }
 
 // Network exposes only public service data from the same timetable as the API.
-func Network() []map[string]any {
-	return network(time.Now().In(jakarta))
+func (traffic Traffic) Network() []map[string]any {
+	return traffic.network(time.Now().In(jakarta))
 }
 
-func network(now time.Time) []map[string]any {
+func (traffic Traffic) network(now time.Time) []map[string]any {
 	var lines []map[string]any
 	for _, v := range routes {
 		line, interval := v.service(now)
 		var buses []float64
-		for b := range runs(v, now) {
+		for b := range traffic.runs(v, now) {
 			if b.start.After(now) {
 				continue
 			}
@@ -277,7 +334,9 @@ func network(now time.Time) []map[string]any {
 		if interval == 0 {
 			line.Name += " (last trips)"
 		}
-		lines = append(lines, object{"id": v.ID, "name": line.Name, "stops": line.Stops, "buses": buses, "alert": disrupted(v, now)})
+		conditions := traffic(now)
+		delay, reason := conditions.impact(v)
+		lines = append(lines, object{"id": v.ID, "name": line.Name, "stops": line.Stops, "buses": buses, "alert": disrupted(v, now) || delay > 0, "reason": reason, "headway_minutes": conditions.interval(interval)})
 	}
 	return lines
 }

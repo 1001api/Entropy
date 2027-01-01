@@ -22,6 +22,9 @@ func runWorld(ctx context.Context, o options) (result error) {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := simulationHandler(run, o)
+	if o.target != nil {
+		o.target.db.Store(s.db)
+	}
 	defer func() {
 		if s.db != nil {
 			result = errors.Join(result, s.db.Close())
