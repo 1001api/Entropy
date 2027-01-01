@@ -34,6 +34,7 @@ func (d *dashboard) schedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	world, c, visitors, history := d.local.Schedule()
+	defer visitors.Release()
 	now := time.Now()
 	var last, local time.Time
 	if !world.Wall.IsZero() {
@@ -65,8 +66,25 @@ func (d *dashboard) schedule(w http.ResponseWriter, r *http.Request) {
 	states, personas := map[string]int{}, map[string]int{}
 	var next store.Appointment
 	overdue := 0
-	matches := visitors[:0]
-	for _, a := range visitors {
+	compare := func(i, j int) int {
+		a, b := visitors.At(i), visitors.At(j)
+		if a.Churned != b.Churned {
+			if a.Churned {
+				return 1
+			}
+			return -1
+		}
+		if a.Due.Equal(b.Due) {
+			return int(a.ID - b.ID)
+		}
+		return a.Due.Compare(b.Due)
+	}
+
+	var matches []int
+	count := 0
+	persona, filterPersona, filterState := q.Get("persona"), q.Has("persona"), q.Get("state")
+	for i := range visitors.Len() {
+		a := visitors.At(i)
 		if !a.Churned {
 			if next.ID == 0 || a.Due.Before(next.Due) {
 				next = a
@@ -80,29 +98,36 @@ func (d *dashboard) schedule(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		personas[a.Persona]++
-		if q.Has("persona") && q.Get("persona") != a.Persona {
+		if filterPersona && persona != a.Persona {
 			continue
 		}
 		state := a.State(local)
 		states[state]++
-		if q.Get("state") == "" || state == q.Get("state") {
-			matches = append(matches, a)
+		if filterState == "" || state == filterState {
+			count++
+			// Keep just the earliest rows for the common shallow pages.
+			if offset > 100 {
+				matches = append(matches, i)
+				continue
+			}
+			limit := offset + 10
+			if len(matches) == limit && compare(i, matches[limit-1]) >= 0 {
+				continue
+			}
+			pos, _ := slices.BinarySearchFunc(matches, i, compare)
+			matches = slices.Insert(matches, pos, i)
+			if len(matches) > limit {
+				matches = matches[:limit]
+			}
 		}
 	}
-	slices.SortFunc(matches, func(a, b store.Appointment) int {
-		if a.Churned != b.Churned {
-			if a.Churned {
-				return 1
-			}
-			return -1
-		}
-		if a.Due.Equal(b.Due) {
-			return int(a.ID - b.ID)
-		}
-		return a.Due.Compare(b.Due)
-	})
+	if offset > 100 {
+		slices.SortFunc(matches, compare)
+	}
 	rows := []row{}
-	for _, a := range matches[min(offset, len(matches)):min(offset+10, len(matches))] {
+	start := min(offset, len(matches))
+	for _, i := range matches[start : start+min(10, len(matches)-start)] {
+		a := visitors.At(i)
 		item := row{"id": a.ID, "persona": a.Persona, "state": a.State(local), "due": a.Due, "reason": a.Reason, "check": a.Check()}
 		if a.Churned {
 			delete(item, "due")
@@ -115,7 +140,7 @@ func (d *dashboard) schedule(w http.ResponseWriter, r *http.Request) {
 	} else if world.Scale > 0 {
 		status = heartbeat(now, last, next.Due, d.local.Runtime.Busy.Load())
 	}
-	out := row{"status": status, "now": now, "total": len(visitors), "overdue": overdue, "states": states, "personas": personas, "matches": len(matches), "rows": rows, "past": past, "future": future}
+	out := row{"status": status, "now": now, "total": visitors.Len(), "overdue": overdue, "states": states, "personas": personas, "matches": count, "rows": rows, "past": past, "future": future}
 	if next.ID != 0 {
 		out["next"] = row{"id": next.ID, "due": next.Due, "persona": next.Persona, "state": next.State(local), "check": next.Check()}
 	}

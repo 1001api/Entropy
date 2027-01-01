@@ -707,9 +707,10 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
           <details className={card + ' group'}>
             <Summary
               meta={
-                health.updated
-                  ? wib(health.updated) + ' WIB'
-                  : 'Waiting for worker snapshot'
+                <>
+                  {r.runtime.rss_mb != null && number(Math.round(r.runtime.rss_mb)) + ' MiB RAM · '}
+                  {health.updated ? wib(health.updated) + ' WIB' : 'Waiting for worker snapshot'}
+                </>
               }
             >
               Simulator resources

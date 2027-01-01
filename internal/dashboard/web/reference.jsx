@@ -178,7 +178,7 @@ const api = {
     'GET /api/schedule': 'Requires minutes of 15, 60, 360 or 1440. Filter by persona and state, using labels from states. Pass offset for the next ten visitors. Returns status, past, future, overdue, matches, rows and next when available.',
   },
   'Reports and filters': {
-    'GET /api/report': 'Requires minutes. Returns current, series, attempts, coverage, runtime, states, action_outcomes, heatmap, load and anomalies. Check comparison_available before reading previous.',
+    'GET /api/report': 'Requires minutes. Returns current, series, attempts, coverage, runtime, states, action_outcomes, heatmap, load and anomalies. Runtime memory and database sizes use MiB. RSS and peak RSS are optional. Check comparison_available before reading previous.',
     'GET /api/behavior': 'Requires minutes. Returns funnels, persona statistics, session paths and activity. Repeat step in goal order. Omit step to suggest up to three actions, or send an empty step to clear the goal. preview=1 returns only funnel. Use page=journeys, personas, patterns or funnels to narrow processing.',
     'minutes': 'Choose 1, 5, 15, 60 or 360 for report and behavior. Optional for events, errors and grouped summaries. The schedule uses its own ranges.',
     'persona, action, endpoint, outcome': 'Exact filters for reports, behavior, events, errors and grouped summaries. Use the full action name and method plus endpoint template, for example GET /products. URL-encode values. A parallel panel must match both endpoint and outcome.',
@@ -194,7 +194,7 @@ const api = {
     'GET /api/events': 'Recent decisions, newest first. With explore=1, search across visitor ID, action, method, endpoint, status and outcome. Adding minutes includes bins.',
     'GET /api/errors': 'Failed attempts excluding named business rejections. A failure may occur before the target receives the request.',
     'GET /api/blocked': 'Current user_id and action pairs requiring review. Includes disabled visitors.',
-    'GET /api/health': 'One-row list with active, inactive, churned, restricted, blocked, overdue, oldest_delay and max_lag_ms.',
+    'GET /api/health': 'One-row list with active, inactive, churned, restricted, blocked, overdue, oldest_delay, p99_lag_ms and max_lag_ms. Dispatch lag covers the last 60 seconds.',
     'limit, offset': 'List and summary routes default to 50 rows and offset 0. Accepts limit 1–100 and offset 0–2147483647. Schedule, runs, single objects and streams have separate behavior.',
     'explore=1': 'On users, sessions, events and visitor history, returns a rows array and a more flag. Use search, state, sort and session only on the routes listed above.',
   },

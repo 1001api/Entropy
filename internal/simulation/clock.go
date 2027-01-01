@@ -52,7 +52,7 @@ func (u *User) Arrival(c *config.Config, now time.Time) time.Duration {
 		}
 		start = time.Date(start.Year(), start.Month(), start.Day(), u.WakeHour, 0, 0, 0, c.Zone)
 	}
-	return start.Sub(now) + time.Duration(u.rng().Int63n(int64(10*time.Minute)))
+	return start.Sub(now) + u.jitter(10*time.Minute)
 }
 
 func (u *User) FirstVisit(c *config.Config, now time.Time) time.Duration {
@@ -78,7 +78,7 @@ func (u *User) nextVisit(c *config.Config, first bool, now time.Time) time.Durat
 		if spread == 0 {
 			return u.Arrival(c, now)
 		}
-		delay = time.Duration(u.rng().Int63n(int64(spread)))
+		delay = u.jitter(spread)
 	} else {
 		u.Goal = p.ReturnAction
 		interval := p.ReturnInterval
@@ -86,6 +86,7 @@ func (u *User) nextVisit(c *config.Config, first bool, now time.Time) time.Durat
 			interval = v
 		}
 		r := u.rng()
+		defer draws.Put(r)
 		if u.Active {
 			u.Leave()
 			if p.Churn > 0 {
@@ -129,7 +130,7 @@ func (u *User) nextVisit(c *config.Config, first bool, now time.Time) time.Durat
 		target = target.Add(u.Arrival(c, target))
 	}
 	if start := p.NextReturnWindow(now, target, u.Seed); start.Before(target) && u.awake(start) {
-		target = start.Add(time.Duration(u.rng().Int63n(int64(min(10*time.Minute, target.Sub(start))))))
+		target = start.Add(u.jitter(min(10*time.Minute, target.Sub(start))))
 	}
 	if !u.awake(target) {
 		target = target.Add(u.Arrival(c, target))
