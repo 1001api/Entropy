@@ -257,3 +257,48 @@ func TestChurnedSchedule(t *testing.T) {
 		t.Fatal("still churned after reconciliation")
 	}
 }
+
+func TestWorldEventsOverview(t *testing.T) {
+	c, err := config.Load("../../examples/transjakarta/rain.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	*c.Events[0].Chance = 1
+	other := c.Events[0]
+	other.Name = "wind"
+	other.ExpectedOutcome = nil
+	other.ReturnSpread = nil
+	c.Events = append(c.Events, other)
+	db, err := store.OpenLocal(t.TempDir(), "rain", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	c.Size = 1
+	start := time.Date(2026, 3, 2, 16, 30, 0, 0, c.Zone)
+	wall := time.Now()
+	if _, err := db.Prepare(t.Context(), c, store.World{Seed: 94, Wall: wall, Virtual: start}, func(*store.LocalUser, *store.Intent) {}); err != nil {
+		t.Fatal(err)
+	}
+	db.Freeze(wall)
+	h := LocalHandler(db, "")
+	overview := func() string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/overview", nil))
+		return rec.Body.String()
+	}
+	body := overview()
+	for _, want := range []string{`"name":"heavy_rain"`, `"name":"wind"`, `"response_end":"2026-03-02T16:50:00+07:00"`, `"reach":0.6`, `"action":"transit.route_status","conditional":false,"multiply":3`, *c.Events[0].ExpectedOutcome} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s in %.1500s", want, body)
+		}
+	}
+	db.World.Virtual = start.Add(90 * time.Minute)
+	if !strings.Contains(overview(), `"events":[]`) {
+		t.Fatal("expired events")
+	}
+	c.Events = nil
+	if strings.Contains(overview(), `"events":[]`) {
+		t.Fatal("unexpected events")
+	}
+}

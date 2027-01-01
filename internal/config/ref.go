@@ -15,7 +15,7 @@ import (
 )
 
 var ErrMissing = errors.New("missing input")
-var stateRef = regexp.MustCompile(`^((user|session|memory|traits|dataset)(\.[a-zA-Z_][a-zA-Z0-9_-]*)+|time\.(now|activity|hour|minute|day|weekday|weekend|periods\.[a-zA-Z_][a-zA-Z0-9_-]*))$`)
+var stateRef = regexp.MustCompile(`^((user|session|memory|traits|dataset)(\.[a-zA-Z_][a-zA-Z0-9_-]*)+|time\.(now|activity|hour|minute|day|weekday|weekend|(periods|events|intensity)\.[a-zA-Z_][a-zA-Z0-9_-]*))$`)
 var generated = regexp.MustCompile(`^(uuid\(\)|random\.int\(-?[0-9]+, *-?[0-9]+\)|fake\.(name|email|city)|env\.[a-zA-Z_][a-zA-Z0-9_]*)$`)
 
 type token struct{ literal, ref string }
@@ -319,7 +319,7 @@ func near(a, b string) bool {
 }
 
 func (c *Config) checkReferences() error {
-	c.timeUnused = len(c.Periods) == 0 && !slices.ContainsFunc(c.Personas, func(p Persona) bool { return len(p.Routine) > 0 })
+	c.timeUnused = len(c.Events) == 0 && len(c.Periods) == 0 && !slices.ContainsFunc(c.Personas, func(p Persona) bool { return len(p.Routine) > 0 })
 	all := maps.Clone(c.Actions)
 	for name, a := range c.Actions {
 		for i, s := range a.Steps {
@@ -379,6 +379,12 @@ func (c *Config) checkReferences() error {
 			}
 			if strings.HasPrefix(r, "$time.") {
 				c.timeUnused = false
+			}
+			if strings.HasPrefix(r, "$time.events.") || strings.HasPrefix(r, "$time.intensity.") {
+				_, event, _ := strings.Cut(r[len("$time."):], ".")
+				if !slices.ContainsFunc(c.Events, func(e WorldEvent) bool { return e.Name == event }) {
+					return fmt.Errorf("%s: %s: unknown world event %s", a.Source, n, event)
+				}
 			}
 			if period, ok := strings.CutPrefix(r, "$time.periods."); ok && !slices.ContainsFunc(c.Periods, func(p Period) bool { return p.Name == period }) {
 				return fmt.Errorf("%s: %s: unknown time period %s", a.Source, n, period)

@@ -2,6 +2,7 @@ import { Target } from "./target";
 import { Schedule } from "./schedule";
 import {
     Activity,
+    Globe,
     BookOpen,
     Route,
     Funnel,
@@ -58,12 +59,14 @@ import { Runs } from "./runs";
 import { Insights } from "./insights";
 import { Filters } from "./filters";
 import { Explorer } from "./explorer";
+import { WorldPage } from "./world";
 import { SimulationControls } from "./simulation";
 import { Docs } from "./docs";
 
 const groups = {
     Monitor: {
         overview: "Overview",
+        world: "World events",
         live: "Live activity",
         target: "Target application",
         health: "Worker health",
@@ -101,6 +104,7 @@ const icons = {
     runs: Timer,
     compare: GitCompare,
     overview: LayoutDashboard,
+    world: Globe,
     live: Activity,
     target: Network,
     health: Server,
@@ -686,6 +690,8 @@ function App() {
                         readOnly={!!demo}
                         setDraftPath={setDraftPath}
                     />
+                ) : page === "world" ? (
+                    <WorldPage key={viewKey} readOnly={!!demo} current={configPath} state={runState} stream={stream} />
                 ) : page === "overview" ? (
                     <Overview
                         key={viewKey}

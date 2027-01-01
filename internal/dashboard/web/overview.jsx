@@ -7,6 +7,7 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { useState } from 'react'
+import { WorldEvents } from './world'
 import {
   Count,
   button,
@@ -599,6 +600,7 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
           </ul>
         </div>
       )}
+      <WorldEvents world={data.world} />
       <section className={card}>
         <header className={heading}>
           <div className="mr-auto flex items-center gap-3">

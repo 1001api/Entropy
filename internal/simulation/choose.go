@@ -77,7 +77,7 @@ func baseScore(a config.Action, u *User, name string, now time.Time, vars map[st
 	}
 	for _, m := range a.Modifiers {
 		if ok, e := config.Match(m.When, vars); ok && e == nil {
-			weight *= m.Multiply
+			weight *= m.Multiplier(vars)
 		}
 	}
 	return weight
@@ -174,7 +174,7 @@ func Choose(c *config.Config, u *User, now time.Time) string {
 		u.Reason = "Routine interrupted visit"
 		return "leave"
 	}
-	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
+	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed, u.WorldSeed())
 	if name := u.Pending; name != "" {
 		if a, ok := c.Actions[name]; ok && a.Auth && Score(a, u, name, now, vars) > 0 {
 			return u.onboard(c, name)
@@ -221,7 +221,7 @@ func (u User) Explain(c *config.Config, now time.Time) map[string]any {
 	now = now.In(c.Zone)
 	u.recoverAt(now, c.Model())
 	routine := c.RoutineAt(now, u.Persona, u.Seed)
-	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed)
+	vars := c.DecisionVars(u.Vars, now, u.Persona, u.Seed, u.WorldSeed())
 	weights := map[string]float64{}
 	unavailable := map[string]string{}
 	scores := make([]float64, len(c.Actions))

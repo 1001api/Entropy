@@ -18,7 +18,7 @@ func fake(locale string, r *mathrand.Rand) map[string]any {
 }
 
 func (u *User) inputs(c *config.Config) map[string]any {
-	vars := c.WithTime(u.Vars, u.LastStep, u.Persona, u.Seed)
+	vars := c.WithTime(u.Vars, u.LastStep, u.Persona, u.Seed, u.WorldSeed())
 	r := u.rng()
 	vars["rng"] = r
 	vars["seed"] = u.Seed

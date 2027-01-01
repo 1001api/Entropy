@@ -52,6 +52,33 @@ population:
 simulation:
   timezone: Asia/Jakarta
   time_scale: 1
+  events:
+    - name: overnight_connections
+      between: ["00:00", "00:45"]
+      personas: [overnight_riders]
+      reach: 0.4
+      return_spread: 15m
+      ramp_up: 5m
+      decay: 10m
+      expected_outcome: Overnight riders may check AMARI arrivals before transferring.
+    - name: morning_rain
+      between: ["06:00", "09:30"]
+      duration: [40m, 90m]
+      chance: 0.45
+      personas: [office_commuters, students]
+      reach: 0.25
+      return_spread: 20m
+      ramp_up: 10m
+      decay: 15m
+      expected_outcome: Commuters and students may check vehicle positions more often.
+    - name: service_alert
+      between: ["16:30", "20:00"]
+      duration: [30m, 1h]
+      reach: 0.15
+      return_spread: 10m
+      ramp_up: 5m
+      decay: 10m
+      expected_outcome: More riders may return to check service updates.
   periods:
     - {name: weekday_am_peak, days: [mon, tue, wed, thu, fri], between: ["06:30", "09:00"]}
     - {name: weekday_pm_peak, days: [mon, tue, wed, thu, fri], between: ["16:30", "20:00"]}
@@ -86,6 +113,7 @@ features:
         cooldown: 2m
         capture: {session.service: $.status, session.alerts: "$.alerts[*].route_id"}
         modifiers:
+          - {when: {time.events.service_alert: {eq: true}}, multiply: 4}
           - {when: {time.periods.weekday_am_peak: {eq: true}}, multiply: 2}
           - {when: {time.periods.weekday_pm_peak: {eq: true}}, multiply: 2}
       inspect_delay:
@@ -149,6 +177,7 @@ features:
         on_error: wait
         requires: {session.route_id: {exists: true}, session.origin: {exists: true}}
         modifiers:
+          - {when: {time.events.morning_rain: {eq: true}}, multiply: 3}
           - {when: {time.activity: {eq: commute}}, multiply: 2}
           - {when: {time.periods.weekend: {eq: true}}, multiply: 0.7}
         outcomes:
@@ -160,6 +189,7 @@ features:
         weight: 8
         cooldown: 30s
         modifiers:
+          - {when: {time.events.overnight_connections: {eq: true}}, multiply: 3}
           - {when: {time.activity: {eq: commute}}, multiply: 2}
         parallel:
           - method: GET

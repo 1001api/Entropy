@@ -28,6 +28,7 @@ type Config struct {
 	Scale            float64
 	Zone             *time.Location
 	Periods          []Period
+	Events           []WorldEvent
 	Locale, Accounts string
 	Personas         []Persona
 	Data             map[string][]map[string]any
@@ -104,6 +105,7 @@ type document struct {
 		Behavior Behavior
 		Timezone string
 		Periods  []Period
+		Events   []WorldEvent
 		Scale    float64 `yaml:"time_scale"`
 	}
 	Features, Auth map[string]yaml.Node
@@ -179,6 +181,16 @@ func loadBytes(path string, b []byte) (*Config, error) {
 	for i := range c.Periods {
 		if err := c.Periods[i].validate(); err != nil {
 			return nil, fmt.Errorf("%s: simulation.periods[%d]: %w", path, i, err)
+		}
+	}
+	c.Events = d.Simulation.Events
+	for i := range c.Events {
+		event := &c.Events[i]
+		if err := event.validate(c.Personas); err != nil {
+			return nil, fmt.Errorf("%s: simulation.events[%d]: %w", path, i, err)
+		}
+		if slices.ContainsFunc(c.Events[:i], func(other WorldEvent) bool { return other.Name == event.Name }) {
+			return nil, fmt.Errorf("%s: duplicate event %s", path, event.Name)
 		}
 	}
 	u, e := url.Parse(c.BaseURL)

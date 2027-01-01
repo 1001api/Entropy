@@ -79,6 +79,75 @@ define a window under `simulation.periods` and match `time.periods.peak`
 against true for a window named `peak`. Increasing time scale can concentrate
 traffic. Start at 1 and check observed request rates before increasing it.
 
+## World events
+
+Use an event when a shared condition can change demand. Add this list to
+`simulation` and substitute persona names from your scenario.
+
+```yaml
+events:
+  - name: heavy_rain
+    days: [mon, tue, wed, thu, fri]
+    between: ["16:30", "18:00"]
+    chance: 0.3
+    personas: [office_commuters, students]
+    reach: 0.6
+    return_spread: 20m
+    expected_outcome: Riders may check in earlier and check service status more often.
+```
+
+Add a modifier to the relevant action.
+
+```yaml
+modifiers:
+  - {when: {time.events.heavy_rain: {eq: true}}, multiply: 3}
+```
+
+Use a unique name and two distinct local HH:MM times. Windows include the
+start and exclude the end. Overnight windows belong to the opening day.
+Omit days for daily events. The world draws once per opening date. Chance
+and reach each default to 1 and accept 0 through 1. Omit personas for all
+visitors. Each targeted visitor has a stable chance of being reached for
+that occurrence. Only reached visitors see the flag as true, and only
+during the window. Overlapping modifiers multiply relative weights.
+
+Optional return_spread gives each reached visitor one possible earlier
+visit during the opening interval. Use a positive duration within the
+window. Sleep, availability, ongoing visits, churn and server retry limits
+still apply. Missed opportunities expire. Short spreads can concentrate
+traffic. There is no request-rate cap.
+
+For a random start and length, add `duration: [30m, 1h]`. The engine
+chooses a duration and then a start that fits inside the window. Both are
+stable for the world, event name and opening date. Without duration, the
+event occupies the entire window. The response spread must fit the minimum
+duration.
+
+Use `ramp_up: 5m` and `decay: 10m` to gradually change action selection.
+Together they must fit the shortest occurrence. A direct positive event
+modifier of 3× applies 2× at half intensity. For compound rules, use
+`time.intensity.heavy_rain` with thresholds such as `{gte: 0.7}`. It is
+zero outside the event or for unreached visitors. Compound rules apply
+their full multiplier when matched. The curve affects selection weights,
+while return_spread controls check-in timing independently.
+
+While running, open **Monitor → World events** and choose **Trigger**.
+The control bypasses chance and the calendar. Set `chance: 0` for a
+manual-only event. The default manual duration is the maximum configured
+length or the full window. Overrides must fit the spread and ramps and
+cannot exceed 24 simulated hours. A manual event replaces any same-name
+opening while active. Different events can overlap. Pause freezes the
+clock. Restart restores manual occurrences by name in the same world.
+**End event** stops a manual or scheduled occurrence and restores future
+visits displaced by it, taking other events into account. Existing sessions
+continue. Each change drains workers and rebuilds the schedule, which can
+briefly interrupt traffic. Only trigger events on authorized targets.
+
+Overview shows current events and configured effects. Optional nonblank
+expected_outcome describes your prediction. Check actual traffic separately.
+Dry-run uses a sample visitor and seed at the current time. A saved world
+can have a different occurrence and audience.
+
 ## Optional calibration
 
 Only with anonymized neutral observations from separate periods, run

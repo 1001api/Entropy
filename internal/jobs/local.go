@@ -36,7 +36,7 @@ func StartLocal(ctx context.Context, db *store.Local, c *config.Config, initial 
 	if err != nil {
 		return nil, err
 	}
-	engine := Engine{Config: c, World: world, HTTP: &http.Client{}}
+	engine := Engine{Config: db.Config, World: world, HTTP: &http.Client{}}
 	dispatch, stop := context.WithCancel(ctx)
 	work, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	w := &Worker{World: world, Done: make(chan struct{}), Cancel: cancel}
@@ -151,6 +151,9 @@ func (w *Engine) localStep(ctx context.Context, db *store.Local, v *localVisitor
 	}
 	s.User.IdempotencyKey = ""
 	u.User, u.Due, u.Retry = s.User, s.Due, s.Retry
+	if !s.Uncertain {
+		u.ScheduleEvent(w.World, w.Config, e.Wall)
+	}
 	u.Generation++
 	result := store.LocalResult{User: u, Event: *e, ClearIntent: writing || v.pending != nil}
 	v.pending = nil

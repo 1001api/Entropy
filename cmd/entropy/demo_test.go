@@ -30,6 +30,9 @@ func TestDemo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(c.Events) != 3 || *c.Events[2].Chance != 1 || len(c.Events[2].Duration) != 2 {
+			t.Fatal("missing automatic demo events")
+		}
 		if c.Size != size || c.Scale != scale || c.BaseURL != target {
 			t.Fatalf("unexpected demo config %d %g %s", c.Size, c.Scale, c.BaseURL)
 		}
@@ -55,7 +58,7 @@ func TestDemo(t *testing.T) {
 	request("GET", "/api/config", 200)
 	request("PUT", "/api/config", 405)
 	request("POST", "/api/config/validate", 405)
-	for _, action := range []string{"reset", "stop", "speed", "select", "create", "skip"} {
+	for _, action := range []string{"reset", "stop", "speed", "select", "create", "skip", "trigger-event", "end-event"} {
 		request("POST", "/api/simulation/"+action, 405)
 	}
 	if _, err := demoConfig(template, "file:///tmp"); err == nil {

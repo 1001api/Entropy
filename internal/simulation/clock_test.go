@@ -56,7 +56,7 @@ features:
 		{23 * time.Hour, false, true}, {25 * time.Hour, false, true}, {26 * time.Hour, false, false},
 		{31 * time.Hour, false, false}, {47 * time.Hour, false, false},
 	} {
-		vars := c.WithTime(u.Vars, friday.Add(tc.at).UTC(), u.Persona, u.Seed)
+		vars := c.WithTime(u.Vars, friday.Add(tc.at).UTC(), u.Persona, u.Seed, u.WorldSeed())
 		for key, want := range map[string]bool{"rush": tc.rush, "late": tc.late} {
 			if v, e := config.Resolve("$time.periods."+key, vars); e != nil || v != want {
 				t.Error(tc, key, v, e)
@@ -65,7 +65,7 @@ features:
 	}
 	a := c.Actions["feed.read"]
 	score := func(now time.Time) float64 {
-		return Score(a, &u, "feed.read", now, c.WithTime(u.Vars, now, u.Persona, u.Seed))
+		return Score(a, &u, "feed.read", now, c.WithTime(u.Vars, now, u.Persona, u.Seed, u.WorldSeed()))
 	}
 	before := friday.Add(23 * time.Hour)
 	after := before.Add(75 * time.Minute)
@@ -112,7 +112,9 @@ func TestIndividualRoutines(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		at := func(now time.Time) map[string]any { return c.DecisionVars(u.Vars, now, u.Persona, u.Seed) }
+		at := func(now time.Time) map[string]any {
+			return c.DecisionVars(u.Vars, now, u.Persona, u.Seed, u.WorldSeed())
+		}
 		activity := func(now time.Time) any { return at(now)["time"].(map[string]any)["activity"] }
 		boundary := monday.Add(-time.Hour)
 		seen[activity(boundary)] = true
@@ -191,7 +193,7 @@ func TestReturnWindowAndGoal(t *testing.T) {
 	u.Vars["session"] = map[string]any{"route_id": "1", "origin": "blok-m"}
 	name := u.Goal
 	score := func() float64 {
-		return Score(c.Actions[name], &u, name, start, c.DecisionVars(u.Vars, start, u.Persona, u.Seed))
+		return Score(c.Actions[name], &u, name, start, c.DecisionVars(u.Vars, start, u.Persona, u.Seed, u.WorldSeed()))
 	}
 	boosted := score()
 	u.Goal = ""
@@ -256,5 +258,30 @@ func TestOvernightReturns(t *testing.T) {
 	}
 	if !spread {
 		t.Fatal("all deferred returns clustered at wake")
+	}
+}
+
+func TestRainModifier(t *testing.T) {
+	c, err := config.Load("../../examples/transjakarta/rain.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	*c.Events[0].Chance = 1
+	*c.Events[0].Reach = 1
+	u, err := NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draw := u.Draw
+	start := time.Date(2026, 3, 2, 16, 30, 0, 0, c.Zone)
+	const action = "transit.route_status"
+	weights := func(at time.Time) map[string]float64 { return u.Explain(c, at)["weights"].(map[string]float64) }
+	before, during, after := weights(start.Add(-time.Second)), weights(start), weights(start.Add(90*time.Minute))
+	if before[action] != after[action] || during[action] <= before[action] || during[action]/during["transit.network"] < 2.9999 || u.Draw != draw {
+		t.Fatal(before, during, after)
+	}
+	u.History[action] = start
+	if weights(start.Add(time.Minute))[action] != 0 {
+		t.Fatal("rain bypassed cooldown")
 	}
 }

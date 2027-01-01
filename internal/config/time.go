@@ -60,15 +60,15 @@ func (p Period) active(day time.Weekday, minute int) bool {
 }
 
 // DecisionVars is read-only. Reuse visitor state when no rules or templates need time.
-func (c *Config) DecisionVars(vars map[string]any, now time.Time, persona string, seed int64) map[string]any {
+func (c *Config) DecisionVars(vars map[string]any, now time.Time, persona string, seed, worldSeed int64) map[string]any {
 	if c.timeUnused {
 		return vars
 	}
-	return c.WithTime(vars, now, persona, seed)
+	return c.WithTime(vars, now, persona, seed, worldSeed)
 }
 
 // WithTime returns a private map for request inputs and outcome evaluation.
-func (c *Config) WithTime(vars map[string]any, now time.Time, persona string, seed int64) map[string]any {
+func (c *Config) WithTime(vars map[string]any, now time.Time, persona string, seed, worldSeed int64) map[string]any {
 	out := maps.Clone(vars)
 	if c.timeUnused {
 		return out
@@ -81,11 +81,28 @@ func (c *Config) WithTime(vars map[string]any, now time.Time, persona string, se
 			periods[p.Name] = p.active(day, now.Hour()*60+now.Minute())
 		}
 	}
-	out["time"] = map[string]any{
+	clock := map[string]any{
 		"now": now.Format(time.RFC3339), "hour": now.Hour(), "minute": now.Minute(),
 		"day": now.Day(), "weekday": weekdays[day], "weekend": day == time.Saturday || day == time.Sunday,
 		"periods": periods, "activity": c.RoutineAt(now, persona, seed).Name,
 	}
+	if len(c.Events) > 0 {
+		flags := map[string]any{}
+		levels := map[string]any{}
+		for i := range c.Events {
+			e := &c.Events[i]
+			o, active := e.ActiveAt(now, worldSeed)
+			reached := active && e.Reached(o, persona, seed)
+			flags[e.Name] = reached
+			levels[e.Name] = 0.0
+			if reached {
+				levels[e.Name] = e.Intensity(o, now)
+			}
+		}
+		clock["events"] = flags
+		clock["intensity"] = levels
+	}
+	out["time"] = clock
 	return out
 }
 

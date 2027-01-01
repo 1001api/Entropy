@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -133,6 +134,7 @@ type LocalUser struct {
 	Enabled             bool
 	Generation, Session int64
 	Due, Retry, Started time.Time
+	NaturalDue          time.Time `json:",omitzero"`
 }
 
 type Intent struct {
@@ -150,7 +152,8 @@ type LocalSession struct {
 }
 
 type localMeta struct {
-	History bool
+	Overrides map[string]config.EventOverride `json:",omitempty"`
+	History   bool
 	World
 	Version int
 	Count   int
@@ -395,6 +398,24 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 	if reset || errors.Is(err, pebble.ErrNotFound) {
 		m = localMeta{World: initial, Version: 1, History: true}
 	}
+	// Restore manual occurrences on a private copy. A live control supplies a newer override.
+	if len(m.Overrides) > 0 {
+		next := *c
+		next.Events = slices.Clone(c.Events)
+		for i := range next.Events {
+			e := &next.Events[i]
+			if e.Override.SkipBefore.IsZero() {
+				e.Override = m.Overrides[e.Name]
+			}
+		}
+		c = &next
+	}
+	m.Overrides = map[string]config.EventOverride{}
+	for _, e := range c.Events {
+		if !e.Override.SkipBefore.IsZero() {
+			m.Overrides[e.Name] = e.Override
+		}
+	}
 	var activity Activity
 	if reset {
 		activity = Activity{Actions: map[string]int64{}, Visitors: []RecentVisitor{}}
@@ -440,6 +461,7 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 				}
 				due := now.Add(simulation.Delay(u.FirstVisit(c, m.Virtual), c.Scale))
 				fresh[i] = LocalUser{User: u, Generation: 1, Enabled: true, Due: due}
+				fresh[i].ScheduleEvent(m.World, c, now)
 			}
 			return nil
 		})
@@ -506,6 +528,11 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 			}
 			continue
 		}
+		// Keep already-due responses on skip. Recompute future ones from the displaced visit.
+		if !u.NaturalDue.IsZero() && u.Due.Add(pauseShift-advance).After(now) {
+			u.Due = u.NaturalDue
+		}
+		u.NaturalDue = time.Time{}
 		if !resumeAt.IsZero() {
 			u.Due = u.Due.Add(pauseShift - advance)
 		}
@@ -521,6 +548,9 @@ func (l *Local) Prepare(ctx context.Context, c *config.Config, initial World, sc
 			u.Due = now.Add(simulation.Delay(u.User.Arrival(c, m.Virtual), c.Scale))
 		} else {
 			u.Due = now.Add(simulation.Delay(u.Due.Sub(now), c.Scale/oldScale))
+		}
+		if enabled && pending == nil {
+			u.ScheduleEvent(m.World, c, now)
 		}
 		if u.Retry.After(u.Due) {
 			u.Due = u.Retry
@@ -582,7 +612,7 @@ func (l *Local) Reconcile(ctx context.Context) error {
 		}
 		u.User.Reconcile()
 		u.Generation++
-		u.Due, u.Retry = now, now
+		u.Due, u.Retry, u.NaturalDue = now, now, time.Time{}
 		if u.Session != 0 {
 			if err := u.session(b, &now); err != nil {
 				return err
