@@ -36,7 +36,7 @@ func TestDemo(t *testing.T) {
 		for _, e := range c.Events {
 			events[e.Name] = *e.Chance > 0
 		}
-		for _, name := range []string{"overnight_connections", "morning_rain", "service_alert", "gbk_concert_arrivals", "gbk_concert_exit", "jis_match", "ancol_outing", "jakarta_anniversary", "car_free_day", "flash_flood", "ramadan_commute", "new_year_eve", "payday", "mass_demonstration"} {
+		for _, name := range []string{"overnight_connections", "maintenance", "morning_rain", "service_alert", "gbk_concert_arrivals", "gbk_concert_exit", "jis_match", "ancol_outing", "jakarta_anniversary", "car_free_day", "flash_flood", "ramadan_commute", "new_year_eve", "payday", "mass_demonstration"} {
 			if !events[name] {
 				t.Errorf("missing automatic demo event %s", name)
 			}
@@ -152,5 +152,36 @@ func TestDemoTraffic(t *testing.T) {
 	}
 	if got := traffic(w.Wall.Add(30 * time.Minute)); got != (transit.Conditions{}) {
 		t.Fatal(got)
+	}
+}
+
+func TestDemoMaintenance(t *testing.T) {
+	c, err := load("../../examples/transjakarta/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var feed targetFeed
+	h := feed.wrap(transit.Handler(t.TempDir()))
+	for _, tc := range []struct {
+		minute       int
+		method, path string
+		status       int
+	}{
+		{0, "GET", "/routes", 303},
+		{10, "POST", "/login", 303},
+		{10, "GET", "/maintenance", 200},
+		{10, "GET", "/health", 200},
+		{15, "GET", "/routes", 200},
+	} {
+		world := store.World{Wall: time.Now(), Virtual: time.Date(2027, 1, 2, 2, tc.minute, 0, 0, c.Zone), Scale: 1}
+		feed.db.Store(&store.Local{World: world, Config: c})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		if w.Code != tc.status || tc.status == 303 && w.Header().Get("Location") != "/maintenance" {
+			t.Fatalf("%+v got %d %v", tc, w.Code, w.Header())
+		}
+		if tc.path == "/maintenance" && (!strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || !strings.Contains(w.Body.String(), "Under maintenance")) {
+			t.Fatal(w.Header(), w.Body.String())
+		}
 	}
 }

@@ -83,6 +83,8 @@ func (f *targetFeed) traffic() transit.Traffic {
 		for i := range c.Events {
 			e := &c.Events[i]
 			switch e.Name {
+			case "maintenance":
+				_, cond.Maintenance = e.ActiveAt(now, world.Seed)
 			case "mass_demonstration":
 				_, cond.Demonstration = e.ActiveAt(now, world.Seed)
 			case "flash_flood":

@@ -108,7 +108,7 @@ func disrupted(v route, t time.Time) bool {
 type Traffic func(time.Time) Conditions
 
 type Conditions struct {
-	Demonstration, Flood, CarFree bool
+	Demonstration, Flood, CarFree, Maintenance bool
 }
 
 func (c Conditions) closed(stop string) bool {

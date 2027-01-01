@@ -76,6 +76,10 @@ func Handler(dir string) http.Handler {
 func handler(dir string, clock func() time.Time) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { send(w, 200, object{"status": "ok"}) })
+	mux.HandleFunc("GET /maintenance", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(`<!doctype html><html lang="en"><title>TransJakarta maintenance</title><h1>Under maintenance</h1><p>Please try again later.</p></html>`))
+	})
 	mux.HandleFunc("GET /routes", func(w http.ResponseWriter, r *http.Request) {
 		now := clock()
 		out := []object{}
@@ -234,7 +238,14 @@ func handler(dir string, clock func() time.Time) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/health" {
 			delay := 15 + rand.IntN(40)
-			if peak(clock()) {
+			now := clock()
+			if r.URL.Path != "/maintenance" && trafficFor(r)(now).Maintenance {
+				_, r.Pattern = mux.Handler(r)
+				w.Header().Set("Cache-Control", "no-store")
+				http.Redirect(w, r, "/maintenance", http.StatusSeeOther)
+				return
+			}
+			if peak(now) {
 				delay += rand.IntN(120)
 			}
 			select {

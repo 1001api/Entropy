@@ -48,6 +48,7 @@ These are fictional scenarios. Times, delays and probabilities are illustrative.
 
 | Event | Jakarta simulation time | What to look for |
 | --- | --- | --- |
+| Maintenance | Daily 02:00–02:15 | The bundled API redirects requests to `/maintenance` with HTTP 303. Browsers display the HTML notice. Simulated riders record the redirect without following it. `/health` stays available. |
 | GBK concert arrivals | Saturday 16:00–19:00 | Students and flexible riders plan Blok M → Senayan on corridor 1. Check-ins spread over 90 minutes. |
 | GBK concert exit | Saturday 21:30–23:00 | A separate sample of riders checks in over 12 minutes. Senayan → Pluit can involve a transfer from corridor 1 to 9 at Semanggi. |
 | JIS match | Friday 16:30–19:00, 50% chance | A 60–120 minute wave of requests for Senen → Jakarta International Stadium on corridor 14. |
