@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild main.jsx --bundle --minify --jsx=automatic --outdir=dist/assets && tailwindcss -i tailwind.css -o dist/assets/main.css --minify && cp index.html dist/",
+    "build": "esbuild main.jsx --bundle --minify --jsx=automatic --outdir=dist/assets && tailwindcss -i tailwind.css -o dist/assets/main.css --minify && node build-index.js",
     "test": "node --test"
   },
   "dependencies": {
