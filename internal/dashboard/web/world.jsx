@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Play } from 'lucide-react'
-import { button, card, link, title, number, percent } from './common'
+import { Pause, Play, Square } from 'lucide-react'
+import { Summary, button, card, link, title, number, percent } from './common'
 import { simulation } from './simulation'
 
 const sectionTitle = 'mr-auto text-base font-semibold tracking-tight'
@@ -26,7 +26,7 @@ function Intensity({ event, now }) {
   return (
     <div className="mt-3 max-w-sm text-teal-800">
       <p className="flex justify-between gap-2 text-xs font-medium">
-        <span>{phase}</span><span>{percent(event.intensity)} intensity</span>
+        <span>{event.paused_at ? 'At pause' : phase}</span><span>{percent(event.intensity)} intensity</span>
       </p>
       <svg aria-hidden="true" className="mt-1 h-10 w-full" viewBox="0 0 100 32" preserveAspectRatio="none">
         <path d={`M0 30 L${up} 3 H${down} L100 30Z`} fill="currentColor" fillOpacity=".1" />
@@ -37,51 +37,75 @@ function Intensity({ event, now }) {
   )
 }
 
-export function WorldEvents({ world, onEnd, disabled }) {
+export function WorldEvents({ world, onChange, disabled }) {
   if (!world?.events) return null
-  const now = Date.parse(world.simulation_time)
+  const detailed = !!onChange
   // The snapshot carries timestamps in the scenario timezone.
   const clock = value => value.slice(11, 16)
   const endClock = event => event.end.slice(0,10) !== event.start.slice(0,10) && clock(event.end) === '00:00' ? '24:00' : clock(event.end)
   return (
     <section className={card}>
       <header className="flex items-center gap-3">
-        <h2 className={sectionTitle}>{onEnd ? 'Active events' : 'World events'}</h2>
-        {!onEnd && <a className={link} href="#world">Manage events</a>}
+        <h2 className={sectionTitle}>{detailed ? 'Current events' : 'World events'}</h2>
+        {!detailed && <a className={link} href="#world">Manage events</a>}
       </header>
       {!world.events.length && <p className={note}>No active world events</p>}
       {world.events.map(event => {
+        const paused = !!event.paused_at
+        const now = Date.parse(event.paused_at || world.simulation_time)
         const minutes = Math.ceil((Date.parse(event.end) - now) / 60000)
-        const remaining = minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm'
+        const remaining = minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + minutes % 60 + 'm' : '')
+        const name = label(event.name)
+        const status = <span className={paused ? 'text-amber-800' : 'text-teal-800'}>{paused ? 'Paused' : 'Active'}</span>
+        const details = (
+          <div className="space-y-1">
+            <p className={note}>
+              {event.personas?.map(label).join(', ') || 'All visitors'} · {percent(event.reach)} expected reach
+            </p>
+            <h4 className="font-semibold">{paused ? 'Effects suspended' : 'Expected outcome'}</h4>
+            {event.expected_outcome && <p>{event.expected_outcome}</p>}
+            {!paused && event.response_end && <p className="mt-1 text-slate-600">{now < Date.parse(event.response_end)
+              ? 'Earlier check-ins possible until ' + clock(event.response_end)
+              : 'Early check-in window closed'}</p>}
+            {!paused && event.effects.map((effect, index) => (
+              <p key={index} className="mt-1 text-slate-600">{effect.action} · Selection weight ×{number(effect.conditional ? effect.multiply : 1 + (effect.multiply - 1) * (event.intensity ?? 1))} {effect.conditional ? 'if its rule matches' : 'when eligible'}</p>
+            ))}
+            {!event.expected_outcome && !event.response_end && !event.effects.length &&
+              <p>No early check-ins or weight changes configured.</p>}
+          </div>
+        )
+        if (!detailed) return (
+          <details key={event.name} className="group mt-2 border-t border-slate-200">
+            <Summary meta={<>{status} · {remaining} remaining{event.intensity != null && !paused && ' · ' + percent(event.intensity) + ' intensity'}</>}>
+              <span className="block first-letter:uppercase">{name}</span>
+            </Summary>
+            <div className="px-2 pb-2">{details}</div>
+          </details>
+        )
         return (
-          <article key={event.name} className="mt-3 grid gap-3 border-t border-slate-200 pt-3 [overflow-wrap:anywhere] sm:grid-cols-[2fr_3fr]">
+          <article key={event.name} className="mt-4 grid gap-4 border-t border-slate-200 pt-4 [overflow-wrap:anywhere] sm:grid-cols-2 xl:grid-cols-[2fr_3fr_auto]">
             <div>
-              <h3 className="font-semibold text-teal-800 first-letter:uppercase">
-                {label(event.name)} · {event.manual ? 'Manual' : 'Scheduled'}
-              </h3>
-              <p className="flex flex-wrap gap-x-3">
-                <span>{clock(event.start)}–{endClock(event)} {world.timezone}</span>
-                <span>{remaining} remaining</span>
-              </p>
-              <p className={note}>
-                {event.personas?.join(', ').replaceAll('_', ' ') || 'All visitors'} · <span className="inline-block">{percent(event.reach)} expected reach</span>
-              </p>
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <h3 className="text-base font-semibold first-letter:uppercase">{name}</h3>
+                <span className="text-xs font-semibold">{status}</span>
+              </div>
+              <p className="font-medium">{remaining} remaining</p>
+              <p className={note}>{event.manual ? 'Manual' : 'Scheduled'} · {paused ? 'Paused at ' + clock(event.paused_at) : clock(event.start) + '–' + endClock(event)} {world.timezone}</p>
               <Intensity event={event} now={now} />
-              {onEnd && <button type="button" className={button + ' mt-3'} disabled={disabled}
-                aria-label={'End ' + label(event.name)} onClick={() => onEnd(event)}>End event</button>}
             </div>
-            <div>
-              <h4 className="font-semibold">Expected outcome</h4>
-              {event.expected_outcome && <p>{event.expected_outcome}</p>}
-              {event.response_end && <p className="mt-1 text-slate-600">{now < Date.parse(event.response_end)
-                ? 'Earlier check-ins possible until ' + clock(event.response_end)
-                : 'Early check-in window closed'}</p>}
-              {event.effects.map((effect, index) => (
-                <p key={index} className="mt-1 text-slate-600">{effect.action} · Selection weight ×{number(effect.conditional ? effect.multiply : 1 + (effect.multiply - 1) * (event.intensity ?? 1))} {effect.conditional ? 'if its rule matches' : 'when eligible'}</p>
-              ))}
-              {!event.expected_outcome && !event.response_end && !event.effects.length &&
-                <p>No early check-ins or weight changes configured.</p>}
-            </div>
+            {details}
+            {onChange && <div className="flex flex-wrap items-start gap-2">
+              <button className={button + ' min-h-10'} disabled={disabled}
+                aria-label={(paused ? 'Resume ' : 'Pause ') + name}
+                onClick={() => onChange(event, paused ? 'resume' : 'pause')}>
+                {paused ? <Play size={15} aria-hidden /> : <Pause size={15} aria-hidden />}
+                {paused ? 'Resume' : 'Pause'}
+              </button>
+              <button className={button + ' min-h-10 enabled:text-red-800'} disabled={disabled}
+                aria-label={'Stop ' + name} onClick={() => onChange(event, 'end')}>
+                <Square size={14} aria-hidden /> Stop
+              </button>
+            </div>}
           </article>
         )
       })}
@@ -92,7 +116,7 @@ export function WorldEvents({ world, onEnd, disabled }) {
 function EventTemplate({ event, active, disabled, onTrigger }) {
   const [length, setLength] = useState(duration(event.duration))
   return (
-    <article className="grid gap-3 border-t border-slate-200 py-4 last:pb-0 md:grid-cols-[1fr_1.2fr_auto]">
+    <article className="grid gap-4 border-t border-slate-200 py-4 last:pb-0 sm:grid-cols-2 xl:grid-cols-[2fr_3fr_auto]">
       <div>
         <h3 className="font-semibold first-letter:uppercase">{label(event.name)}</h3>
         <p className="mt-1 text-slate-600">{event.personas?.map(label).join(', ') || 'All visitors'} · {percent(event.reach)} reach</p>
@@ -111,18 +135,18 @@ function EventTemplate({ event, active, disabled, onTrigger }) {
           event.decay && 'Fade ' + duration(event.decay),
         ].filter(Boolean).join(' · ')}</p>
       </div>
-      <form className="flex items-end gap-2 self-center" onSubmit={e => {
+      <form className="flex flex-wrap items-end gap-2 self-center" onSubmit={e => {
         e.preventDefault()
-        onTrigger(event, length)
+        onTrigger(event, 'trigger', length)
       }}>
         <label className={note}>Duration
-          <input required className="mt-1 block h-9 w-20 rounded-md border border-slate-300 px-2 text-sm text-slate-900"
+          <input required className="mt-1 block h-10 w-20 rounded-md border border-slate-300 px-2 text-sm text-slate-900"
             aria-label={'Duration for ' + label(event.name)} value={length} onChange={e => setLength(e.target.value)}
             disabled={active || disabled} />
         </label>
-        <button className={button + ' h-9 enabled:bg-teal-100! enabled:text-teal-900!'}
+        <button className={button + ' h-10 enabled:bg-teal-100! enabled:text-teal-900!'}
           aria-label={'Trigger ' + label(event.name)} disabled={active || disabled}>
-          <Play size={14} aria-hidden="true" />{active ? 'Active' : 'Trigger'}
+          {!active && <Play size={14} aria-hidden="true" />}{active ? (active.paused_at ? 'Paused' : 'Active') : 'Trigger'}
         </button>
       </form>
     </article>
@@ -135,7 +159,7 @@ export function WorldPage({ current, state, stream }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const disabled = pending || state !== 'running' || stream.status !== 'Live'
-  async function change(event, length) {
+  async function change(event, action, length) {
     setPending(true)
     setError('')
     setMessage('Updating the simulation…')
@@ -143,8 +167,9 @@ export function WorldPage({ current, state, stream }) {
       const params = { current, name: event.name }
       if (length) params.duration = length
       else params.start = event.start
-      await simulation(length ? 'trigger-event' : 'end-event', params)
-      setMessage((length ? 'Triggered ' : 'Ended ') + label(event.name) + '.')
+      await simulation(action + '-event', params)
+      const verb = { trigger: 'Triggered', pause: 'Paused', resume: 'Resumed', end: 'Stopped' }
+      setMessage(verb[action] + ' ' + label(event.name) + '.')
     } catch (e) {
       setError(e.message)
       setMessage('')
@@ -160,7 +185,7 @@ export function WorldPage({ current, state, stream }) {
       </header>
       {error && <p role="alert" className="text-red-800">{error}</p>}
       <p role="status" className="text-teal-800 empty:hidden">{message}</p>
-      <WorldEvents world={world} onEnd={event => change(event)} disabled={disabled} />
+      <WorldEvents world={world} onChange={change} disabled={disabled} />
       <section className={card}>
         <h2 className={sectionTitle}>Event library</h2>
         {!world ? <p>Waiting for the simulation…</p> : !world.event_templates?.length ? (
@@ -169,11 +194,11 @@ export function WorldPage({ current, state, stream }) {
         ) : (
           <>
             <p className="mb-4 mt-1 max-w-3xl text-slate-600">
-              {state !== 'running' ? 'Start or resume the simulation to trigger events. ' : ''}
-              Triggering bypasses the schedule and can increase traffic immediately. Use simulated durations such as 30m or 2h. Times use {world.timezone}.
+              {state !== 'running' ? 'Start or resume the simulation to manage events. ' : ''}
+              Trigger starts an event immediately and can increase traffic. Enter a simulated duration such as 30m or 2h. Times use {world.timezone}.
             </p>
             {world.event_templates.map(event => <EventTemplate key={event.name} event={event}
-              active={world.events.some(item => item.name === event.name)} disabled={disabled} onTrigger={change} />)}
+              active={world.events.find(item => item.name === event.name)} disabled={disabled} onTrigger={change} />)}
           </>
         )}
       </section>

@@ -125,6 +125,16 @@ func TestRandomEventCurve(t *testing.T) {
 			t.Fatal(at, v, err)
 		}
 	}
+	paused := o.Start.Add(5 * time.Minute)
+	e.Pause(o, paused)
+	if _, ok := e.ActiveAt(next.Start, 94); ok {
+		t.Fatal("paused event reopened")
+	}
+	e.Resume(paused.Add(time.Hour))
+	resumed, ok := e.ActiveAt(paused.Add(time.Hour), 94)
+	if !ok || resumed.Manual || resumed.key != o.key || e.Intensity(resumed, paused.Add(time.Hour)) != .5 {
+		t.Fatal(resumed)
+	}
 	e.End(o.Start.Add(time.Minute))
 	if _, active := e.ActiveAt(o.Start.Add(2*time.Minute), 94); active {
 		t.Fatal("ended event returned")

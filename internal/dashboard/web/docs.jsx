@@ -86,7 +86,7 @@ const topics = {
       <blockquote>Default scale = (5 − 4 × engagement) ÷ (1 + habit) hours</blockquote>
       <p>A routine interval overrides a persona interval, which overrides the default. Explicit intervals get uniform jitter between 50% and 150%. Default proposals use Weibull shape 0.8. They are twice as likely to be accepted midway through waking hours as at the edges. Returns delayed by sleep spread over the first quarter of waking hours plus up to ten minutes.</p>
       <Timing />
-      <p>Open <a href="#world">World events</a> to see scheduled and manual events. While running, set a simulated duration and choose Trigger to start an event now. End event cancels pending early visits from that occurrence. Existing sessions continue. An event can increase traffic immediately.</p>
+      <p>Open <a href="#world">World events</a> to see scheduled and manual events. While running, set a simulated duration and choose Trigger to start an event now. Pause suspends this event while the simulation continues. Resume preserves its audience and remaining time. Stop cancels pending early visits from that occurrence. Existing sessions continue. An event can increase traffic immediately.</p>
       <p>Check the next deadline on <a href="#overview">Overview</a>. A due time is the earliest dispatch time. Compare lag with request duration in <a href="#events">Events</a>.</p>
     </>,
     'Population and randomness': <>

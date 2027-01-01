@@ -142,12 +142,17 @@ func worldEvents(c *config.Config, now time.Time, seed int64) (templates, active
 		if now.IsZero() {
 			continue
 		}
-		o, ok := e.ActiveAt(now, seed)
+		o, ok := e.CurrentAt(now, seed)
 		if !ok {
 			continue
 		}
 		item["start"], item["end"], item["manual"] = o.Start, o.End, o.Manual
-		item["intensity"] = e.Intensity(o, now)
+		clock := now
+		if !e.Override.PausedAt.IsZero() {
+			clock = e.Override.PausedAt.In(c.Zone)
+			item["paused_at"] = clock
+		}
+		item["intensity"] = e.Intensity(o, clock)
 		if e.ReturnSpread != nil {
 			item["response_end"] = e.ResponseEnd(o)
 		}

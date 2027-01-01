@@ -143,9 +143,11 @@ The control bypasses chance and the calendar. Set `chance: 0` for a
 manual-only event. The default manual duration is the maximum configured
 length or the full window. Overrides must fit the spread and ramps and
 cannot exceed 24 simulated hours. A manual event replaces any same-name
-opening while active. Different events can overlap. Pause freezes the
-clock. Restart restores manual occurrences by name in the same world.
-**End event** stops a manual or scheduled occurrence and restores future
+opening while active. Different events can overlap. **Pause** on an event suspends its effects,
+early visits and same-name openings while the world continues. **Resume**
+keeps its audience, progress and remaining time. Restart restores manual
+and paused occurrences by name in the same world.
+**Stop** stops a manual or scheduled occurrence and restores future
 visits displaced by it, taking other events into account. Existing sessions
 continue. Each change drains workers and rebuilds the schedule, which can
 briefly interrupt traffic. Only trigger events on authorized targets.
