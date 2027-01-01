@@ -24,7 +24,7 @@ function Intensity({ event, now }) {
   const x = Math.min(100, ((now - start) / 1000 / length) * 100)
   const phase = x < up ? 'Building' : x > down ? 'Fading' : 'At peak'
   return (
-    <div className="mt-3 max-w-sm text-teal-800">
+    <div className="col-span-full text-teal-800">
       <p className="flex justify-between gap-2 text-xs font-medium">
         <span>{event.paused_at ? 'At pause' : phase}</span><span>{percent(event.intensity)} intensity</span>
       </p>
@@ -91,7 +91,6 @@ export function WorldEvents({ world, onChange, disabled }) {
               </div>
               <p className="font-medium">{remaining} remaining</p>
               <p className={note}>{event.manual ? 'Manual' : 'Scheduled'} · {paused ? 'Paused at ' + clock(event.paused_at) : clock(event.start) + '–' + endClock(event)} {world.timezone}</p>
-              <Intensity event={event} now={now} />
             </div>
             {details}
             {onChange && <div className="flex flex-wrap items-start gap-2">
@@ -106,6 +105,7 @@ export function WorldEvents({ world, onChange, disabled }) {
                 <Square size={14} aria-hidden /> Stop
               </button>
             </div>}
+            <Intensity event={event} now={now} />
           </article>
         )
       })}
