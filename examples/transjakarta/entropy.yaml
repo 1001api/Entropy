@@ -53,6 +53,24 @@ simulation:
   timezone: Asia/Jakarta
   time_scale: 1
   events:
+    - name: overnight_connections
+      between: ["00:00", "00:45"]
+      personas: [overnight_riders]
+      reach: 0.4
+      return_spread: 15m
+      ramp_up: 5m
+      decay: 10m
+      expected_outcome: Overnight riders may check arrivals before transferring.
+    - name: morning_rain
+      between: ["06:00", "09:30"]
+      duration: [40m, 90m]
+      chance: 0.45
+      personas: [office_commuters, students]
+      reach: 0.25
+      return_spread: 20m
+      ramp_up: 10m
+      decay: 15m
+      expected_outcome: Commuters and students may check vehicle positions more often.
     # Manual only. Trigger from World events to change rider demand.
     - name: service_alert
       between: ["17:00", "18:00"]
@@ -62,6 +80,96 @@ simulation:
       ramp_up: 5m
       decay: 10m
       expected_outcome: More riders may return to check service updates.
+    # Illustrative crowds. Each wave samples riders independently.
+    - name: gbk_concert_arrivals
+      days: [sat]
+      between: ["16:00", "19:00"]
+      personas: [students, flexible_riders]
+      reach: 0.22
+      return_spread: 90m
+      ramp_up: 20m
+      decay: 30m
+      expected_outcome: Concertgoers may travel from Blok M to Senayan on corridor 1 before the show.
+    - name: gbk_concert_exit
+      days: [sat]
+      between: ["21:30", "23:00"]
+      personas: [students, flexible_riders]
+      reach: 0.3
+      return_spread: 12m
+      decay: 45m
+      expected_outcome: A short rush from Senayan toward Pluit may increase corridor 1 boardings and transfers at Semanggi to corridor 9.
+    - name: jis_match
+      days: [fri]
+      between: ["16:30", "19:00"]
+      chance: 0.5
+      duration: [60m, 120m]
+      reach: 0.08
+      return_spread: 35m
+      ramp_up: 10m
+      decay: 15m
+      expected_outcome: Home fans may plan trips from Senen to Jakarta International Stadium on corridor 14.
+    - name: ancol_outing
+      days: [sun]
+      between: ["08:00", "12:00"]
+      personas: [students, flexible_riders]
+      reach: 0.2
+      return_spread: 2h
+      ramp_up: 30m
+      decay: 1h
+      expected_outcome: Leisure riders may head from Pluit to Ancol on corridor 12 throughout the morning.
+    - name: jakarta_anniversary
+      annual: "06-22"
+      between: ["00:00", "24:00"]
+      expected_outcome: The sample API charges Rp1 on 22 June by Jakarta wall time. More riders may plan and buy trips with fewer wallet top-ups.
+    - name: car_free_day
+      days: [sun]
+      between: ["06:00", "11:00"]
+      reach: 0.28
+      return_spread: 75m
+      expected_outcome: Riders anticipating a Bundaran HI diversion may compare stops and check service updates.
+    - name: flash_flood
+      between: ["12:00", "21:00"]
+      duration: [45m, 2h]
+      chance: 0.18
+      reach: 0.35
+      return_spread: 25m
+      decay: 15m
+      expected_outcome: Riders concerned about flooding at Grogol may check arrivals, compare stops and postpone purchases.
+    - name: ramadan_commute
+      # Illustrative 2027 planning window. Update as the lunar calendar changes.
+      dates: ["2027-02-08", "2027-03-09"]
+      between: ["15:30", "18:00"]
+      personas: [office_commuters, students]
+      reach: 0.55
+      return_spread: 70m
+      ramp_up: 20m
+      decay: 20m
+      expected_outcome: More riders may plan their trip home before iftar, ahead of the regular evening peak.
+    - name: new_year_eve
+      annual: "12-31"
+      between: ["23:30", "01:00"]
+      personas: [flexible_riders, overnight_riders]
+      reach: 0.7
+      return_spread: 1h
+      ramp_up: 15m
+      decay: 25m
+      expected_outcome: Midnight crowds may check Bundaran HI arrivals and travel home from Monas along corridor 1.
+    - name: payday
+      monthly: 25
+      between: ["08:00", "20:00"]
+      reach: 0.4
+      return_spread: 4h
+      expected_outcome: Riders may check their wallet and load Rp20,000 in advance when their balance is below Rp15,000.
+    - name: mass_demonstration
+      # Fictional stress scenario, with citywide delays and reduced departures.
+      days: [mon, tue, wed, thu, fri]
+      between: ["10:00", "19:00"]
+      duration: [90m, 3h]
+      chance: 0.06
+      return_spread: 30m
+      ramp_up: 10m
+      decay: 20m
+      expected_outcome: Riders across all corridors may repeatedly check service, track vehicles and defer purchases.
   periods:
     - {name: weekday_am_peak, days: [mon, tue, wed, thu, fri], between: ["06:30", "09:00"]}
     - {name: weekday_pm_peak, days: [mon, tue, wed, thu, fri], between: ["16:30", "20:00"]}
@@ -96,6 +204,9 @@ features:
         cooldown: 2m
         capture: {session.service: $.status, session.alerts: "$.alerts[*].route_id"}
         modifiers:
+          - {when: {time.events.mass_demonstration: {eq: true}}, multiply: 10}
+          - {when: {time.events.flash_flood: {eq: true}}, multiply: 5}
+          - {when: {time.events.car_free_day: {eq: true}}, multiply: 3}
           - {when: {time.events.service_alert: {eq: true}}, multiply: 4}
           - {when: {time.periods.weekday_am_peak: {eq: true}}, multiply: 2}
           - {when: {time.periods.weekday_pm_peak: {eq: true}}, multiply: 2}
@@ -154,6 +265,8 @@ features:
         on_error: wait
         requires: {session.route_id: {exists: true}, session.origin: {exists: true}}
         modifiers:
+          - {when: {time.events.mass_demonstration: {eq: true}}, multiply: 2}
+          - {when: {time.events.morning_rain: {eq: true}}, multiply: 3}
           - {when: {time.activity: {eq: commute}}, multiply: 2}
           - {when: {time.periods.weekend: {eq: true}}, multiply: 0.7}
         outcomes:
@@ -165,6 +278,10 @@ features:
         weight: 8
         cooldown: 30s
         modifiers:
+          - {when: {time.events.mass_demonstration: {eq: true}}, multiply: 4}
+          - {when: {time.events.flash_flood: {eq: true}}, multiply: 2}
+          - {when: {time.events.ramadan_commute: {eq: true}}, multiply: 2}
+          - {when: {time.events.overnight_connections: {eq: true}}, multiply: 3}
           - {when: {time.activity: {eq: commute}}, multiply: 2}
         parallel:
           - method: GET
@@ -179,11 +296,28 @@ features:
                 metrics:
                   arrival_checks: {increment: 1}
                   wait_minutes: {add: $.wait_minutes}
+      countdown_arrivals:
+        method: GET
+        path: /stops/bundaran-hi/arrivals
+        cooldown: 3m
+        category: discovery
+        requires: {time.events.new_year_eve: {eq: true}}
+        modifiers:
+          - {when: {time.events.new_year_eve: {eq: true}}, multiply: 8}
       compare_stops:
         category: discovery
         weight: 2
         cooldown: 20m
-        requires: {session.wait: {gte: 8}}
+        requires:
+          session.route_id: {exists: true}
+          any:
+            - session.wait: {gte: 8}
+            - time.events.car_free_day: {eq: true}
+            - time.events.flash_flood: {eq: true}
+        modifiers:
+          - {when: {time.events.car_free_day: {eq: true}}, multiply: 4}
+          - {when: {time.events.flash_flood: {eq: true}}, multiply: 6}
+          - {when: {time.events.mass_demonstration: {eq: true}}, multiply: 3}
         steps:
           - method: GET
             path: /routes/${session.route_id}
@@ -197,11 +331,143 @@ features:
               session.alternatives: {value: $.stop, unique: true, limit: 2}
   journeys:
     actions:
+      new_year_eve:
+        method: GET
+        path: /plan?from=monas&to=blok-m
+        category: discovery
+        once: day
+        weight: 2
+        requires:
+          time.events.new_year_eve: {eq: true}
+          session.route_id: {exists: false}
+          session.purchased: {exists: false}
+        modifiers:
+          - {when: {time.events.new_year_eve: {eq: true}}, multiply: 12}
+        outcomes:
+          no_connection: {status: 422}
+          success:
+            status: 200
+            capture:
+              session.route_id: $.boarding_route
+              session.origin: $.from
+              session.destination: $.to
+              session.fare: $.fare_idr
+              session.duration: $.duration_minutes
+            metrics:
+              planned_trips: {increment: 1}
+              new_year_eve_plans: {increment: 1}
+              transfers: {add: $.transfers}
+      gbk_concert_arrivals:
+        method: GET
+        path: /plan?from=blok-m&to=senayan
+        category: discovery
+        once: day
+        weight: 2
+        requires:
+          time.events.gbk_concert_arrivals: {eq: true}
+          session.route_id: {exists: false}
+          session.purchased: {exists: false}
+        modifiers:
+          - {when: {time.events.gbk_concert_arrivals: {eq: true}}, multiply: 12}
+        outcomes:
+          no_connection: {status: 422}
+          success:
+            status: 200
+            capture:
+              session.route_id: $.boarding_route
+              session.origin: $.from
+              session.destination: $.to
+              session.fare: $.fare_idr
+              session.duration: $.duration_minutes
+            metrics:
+              planned_trips: {increment: 1}
+              gbk_concert_arrivals_plans: {increment: 1}
+              transfers: {add: $.transfers}
+      gbk_concert_exit:
+        method: GET
+        path: /plan?from=senayan&to=pluit
+        category: discovery
+        once: day
+        weight: 2
+        requires:
+          time.events.gbk_concert_exit: {eq: true}
+          session.route_id: {exists: false}
+          session.purchased: {exists: false}
+        modifiers:
+          - {when: {time.events.gbk_concert_exit: {eq: true}}, multiply: 12}
+        outcomes:
+          no_connection: {status: 422}
+          success:
+            status: 200
+            capture:
+              session.route_id: $.boarding_route
+              session.origin: $.from
+              session.destination: $.to
+              session.fare: $.fare_idr
+              session.duration: $.duration_minutes
+            metrics:
+              planned_trips: {increment: 1}
+              gbk_concert_exit_plans: {increment: 1}
+              transfers: {add: $.transfers}
+      jis_match:
+        method: GET
+        path: /plan?from=senen&to=jis
+        category: discovery
+        once: day
+        weight: 2
+        requires:
+          time.events.jis_match: {eq: true}
+          session.route_id: {exists: false}
+          session.purchased: {exists: false}
+        modifiers:
+          - {when: {time.events.jis_match: {eq: true}}, multiply: 12}
+        outcomes:
+          no_connection: {status: 422}
+          success:
+            status: 200
+            capture:
+              session.route_id: $.boarding_route
+              session.origin: $.from
+              session.destination: $.to
+              session.fare: $.fare_idr
+              session.duration: $.duration_minutes
+            metrics:
+              planned_trips: {increment: 1}
+              jis_match_plans: {increment: 1}
+              transfers: {add: $.transfers}
+      ancol_outing:
+        method: GET
+        path: /plan?from=pluit&to=ancol
+        category: discovery
+        once: day
+        weight: 2
+        requires:
+          time.events.ancol_outing: {eq: true}
+          session.route_id: {exists: false}
+          session.purchased: {exists: false}
+        modifiers:
+          - {when: {time.events.ancol_outing: {eq: true}}, multiply: 12}
+        outcomes:
+          no_connection: {status: 422}
+          success:
+            status: 200
+            capture:
+              session.route_id: $.boarding_route
+              session.origin: $.from
+              session.destination: $.to
+              session.fare: $.fare_idr
+              session.duration: $.duration_minutes
+            metrics:
+              planned_trips: {increment: 1}
+              ancol_outing_plans: {increment: 1}
+              transfers: {add: $.transfers}
       plan:
         category: discovery
         weight: 9
         requires: {session.destination: {exists: false}, session.purchased: {exists: false}}
         modifiers:
+          - {when: {time.events.ramadan_commute: {eq: true}}, multiply: 2}
+          - {when: {time.events.jakarta_anniversary: {eq: true}}, multiply: 1.5}
           - {when: {session.wait: {gte: 10}}, multiply: 2}
           - {when: {time.activity: {eq: leisure}}, multiply: 1.6}
         steps:
@@ -228,6 +494,7 @@ features:
         affinity: {consistency: 1.4}
         requires: {session.route_id: {exists: false}, session.purchased: {exists: false}}
         modifiers:
+          - {when: {time.events.ramadan_commute: {eq: true}}, multiply: 6}
           - {when: {time.activity: {eq: commute}}, multiply: 3}
         outcomes:
           success:
@@ -249,6 +516,11 @@ features:
         idempotent: true
         category: transaction
         weight: 14
+        modifiers:
+          - {when: {time.events.mass_demonstration: {eq: true}}, multiply: 0.35}
+          - {when: {time.events.flash_flood: {eq: true}}, multiply: 0.65}
+          - {when: {time.events.payday: {eq: true}}, multiply: 1.5}
+          - {when: {time.events.jakarta_anniversary: {eq: true}}, multiply: 2}
         think_time: {from: $.ticket.duration_minutes, multiplier: 60, cap: 2h}
         requires: {memory.balance: {exists: true}, session.declined: {exists: false}}
         body: {from: $session.origin, to: $session.destination}
@@ -303,7 +575,12 @@ features:
         category: management
         weight: 12
         cooldown: 5m
-        requires: {session.destination: {exists: true}}
+        requires:
+          any:
+            - session.destination: {exists: true}
+            - time.events.payday: {eq: true}
+        modifiers:
+          - {when: {time.events.payday: {eq: true}}, multiply: 2}
         capture: {memory.balance: $.balance}
       top_up:
         method: POST
@@ -313,10 +590,15 @@ features:
         auth: true
         idempotent: true
         requires:
-          session.destination: {exists: true}
           any:
-            - memory.balance: {lt: $session.fare}
-            - session.declined: {exists: true}
+            - session.destination: {exists: true}
+              memory.balance: {lt: $session.fare}
+            - session.destination: {exists: true}
+              session.declined: {exists: true}
+            - time.events.payday: {eq: true}
+              memory.balance: {lt: 15000}
+        modifiers:
+          - {when: {time.events.payday: {eq: true}}, multiply: 2}
         body: {amount: 20000}
         outcomes:
           success:

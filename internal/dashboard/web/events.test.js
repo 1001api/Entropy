@@ -52,3 +52,18 @@ test('library distinguishes manual triggers and shows the current weight on the 
     assert.ok(active.includes(text), active)
   }
 })
+
+test('annual fare events display their date and midnight boundary', () => {
+  const event = {name: 'anniversary', annual: '06-22', between: ['00:00', '24:00'], chance: 1, duration: 86400, reach: 1, effects: []}
+  assert.match(render({event_templates: [event], events: []}, 'running'), /Every 22 June · 00:00–24:00/)
+})
+
+test('monthly and limited schedules show their calendar constraints', () => {
+  const event = {between: ['08:00', '20:00'], chance: 1, reach: 1, effects: []}
+  const html = render({event_templates: [
+    {...event, name: 'payday', monthly: 25},
+    {...event, name: 'ramadan', dates: ['2027-02-08', '2027-03-09']}
+  ], events: []}, 'running')
+  assert.match(html, /Monthly on day 25/)
+  assert.match(html, /2027-02-08 to 2027-03-09/)
+})

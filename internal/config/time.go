@@ -24,6 +24,10 @@ func (p *Period) validate() error {
 		return fmt.Errorf("expected a name and two HH:MM boundaries")
 	}
 	for i, dest := range []*int{&p.start, &p.end} {
+		if i == 1 && p.Between[i] == "24:00" {
+			*dest = 1440
+			continue
+		}
 		t, err := time.Parse("15:04", p.Between[i])
 		if err != nil || len(p.Between[i]) != 5 {
 			return fmt.Errorf("expected HH:MM between 00:00 and 23:59")

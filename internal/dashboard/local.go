@@ -123,6 +123,15 @@ func worldEvents(c *config.Config, now time.Time, seed int64) (templates, active
 		template := maps.Clone(item)
 		template["between"], template["days"], template["chance"] = e.Between, e.Days, e.Chance
 		template["duration"] = e.MaxDuration().Seconds()
+		if e.Monthly != nil {
+			template["monthly"] = *e.Monthly
+		}
+		if e.Dates != nil {
+			template["dates"] = e.Dates
+		}
+		if e.Annual != "" {
+			template["annual"] = e.Annual
+		}
 		if len(e.Duration) > 0 {
 			template["min_duration"] = e.Duration[0].Seconds()
 		}

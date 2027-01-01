@@ -183,3 +183,110 @@ func BenchmarkPlan(b *testing.B) {
 		plan("blok-m", "jis", now)
 	}
 }
+
+func TestVenuePlans(t *testing.T) {
+	c, err := config.Load("../../examples/transjakarta/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var now time.Time
+	server := httptest.NewServer(handler(t.TempDir(), func() time.Time { return now }))
+	defer server.Close()
+	c.BaseURL = server.URL
+	for _, e := range c.Events {
+		*e.Reach = 1
+		*e.Chance = 1
+	}
+	for _, tc := range []struct {
+		name, from, to, route string
+		day, hour             int
+	}{
+		{"gbk_concert_arrivals", "blok-m", "senayan", "1", 6, 17},
+		{"gbk_concert_exit", "senayan", "pluit", "1", 6, 21},
+		{"jis_match", "senen", "jis", "14", 5, 17},
+		{"ancol_outing", "pluit", "ancol", "12", 7, 10},
+	} {
+		now = time.Date(2027, 3, tc.day, tc.hour, 35, 0, 0, c.Zone)
+		for i := range c.Events {
+			event := &c.Events[i]
+			if event.Name == tc.name && len(event.Duration) > 0 {
+				o, _ := event.ActiveAt(now, 94)
+				now = o.Start.Add(20 * time.Minute)
+			}
+		}
+		u, err := simulation.NewUser(c, 800, 94)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := "journeys." + tc.name
+		weights := func(at time.Time) float64 { return u.Explain(c, at)["weights"].(map[string]float64)[name] }
+		if weights(now) <= 0 || weights(now.AddDate(0, 0, 1)) != 0 {
+			t.Fatal(name, now)
+		}
+		u.LastStep = now
+		res, err := simulation.Step(t.Context(), c, &u, name, server.Client())
+		if err != nil || !res.Success || res.Metrics[tc.name+"_plans"] != 1 || res.Metrics["planned_trips"] != 1 {
+			t.Fatal(name, res, err)
+		}
+		for field, want := range map[string]string{"route_id": tc.route, "origin": tc.from, "destination": tc.to} {
+			got, err := config.Resolve("$session."+field, u.Vars)
+			if err != nil || got != want {
+				t.Error(name, field, got, want, err)
+			}
+		}
+		if tc.name == "gbk_concert_exit" {
+			legs := plan(tc.from, tc.to, now)
+			if len(legs) != 2 || legs[1].Route != "9" || legs[1].From != "semanggi" {
+				t.Error(legs)
+			}
+		}
+		after := u.Explain(c, now)["weights"].(map[string]float64)
+		if after[name] != 0 || after["account.wallet"] == 0 {
+			t.Fatal("venue trip did not unlock wallet", name)
+		}
+	}
+}
+
+func TestAnniversaryTicket(t *testing.T) {
+	now := time.Date(2027, 6, 22, 6, 10, 0, 0, jakarta)
+	server := httptest.NewServer(handler(t.TempDir(), func() time.Time { return now }))
+	defer server.Close()
+	c, err := config.Load("../../examples/transjakarta/entropy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.BaseURL = server.URL
+	u, err := simulation.NewUser(c, 1, 94)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.LastStep = now
+	step := func(name string) simulation.Result {
+		t.Helper()
+		res, err := simulation.Step(t.Context(), c, &u, name, server.Client())
+		if err != nil || !res.Success {
+			t.Fatal(name, res, err)
+		}
+		return res
+	}
+	step("register")
+	step("transit.network")
+	step("transit.choose_route")
+	step("journeys.plan")
+	step("journeys.plan")
+	if price, err := config.Resolve("$session.fare", u.Vars); err != nil || price != json.Number("1") {
+		t.Fatal("wrong quote", price, err)
+	}
+	step("account.wallet")
+	u.IdempotencyKey = "anniversary"
+	if result := step("journeys.buy"); result.Metrics["fares_idr"] != 1 {
+		t.Fatal(result)
+	}
+	step("account.wallet")
+	if balance, err := config.Resolve("$memory.balance", u.Vars); err != nil || balance != json.Number("4999") {
+		t.Fatal("wrong charge", balance, err)
+	}
+	if fare(now.AddDate(0, 0, 1)) != 2000 {
+		t.Fatal("promotion outlived anniversary")
+	}
+}
