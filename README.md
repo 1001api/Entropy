@@ -49,7 +49,7 @@ These are fictional scenarios. Times, delays and probabilities are illustrative.
 | Event | Jakarta simulation time | What to look for |
 | --- | --- | --- |
 | Maintenance | Daily 02:00–02:15 | The bundled API redirects requests to `/maintenance` with HTTP 303. Browsers display the HTML notice. The API monitor shows both the original 303 and the rider’s GET request for the notice. The original action still fails. `/health` stays available. |
-| GBK concert arrivals | Saturday 16:00–19:00 | Students and flexible riders plan Blok M → Senayan on corridor 1. Check-ins spread over 90 minutes. |
+| GBK concert arrivals | Saturday 16:00–19:00 | Students, flexible riders and weekend explorers plan Blok M → Senayan on corridor 1. Check-ins spread over 90 minutes. |
 | GBK concert exit | Saturday 21:30–23:00 | A separate sample of riders checks in over 12 minutes. Senayan → Pluit can involve a transfer from corridor 1 to 9 at Semanggi. |
 | JIS match | Friday 16:30–19:00, 50% chance | A 60–120 minute wave of requests for Senen → Jakarta International Stadium on corridor 14. |
 | Ancol outing | Sunday 08:00–12:00 | Leisure trips from Pluit to Ancol on corridor 12 build over the morning. |
@@ -75,7 +75,7 @@ When you know the load you want to test, tools like [k6](https://grafana.com/doc
 
 Sometimes you know more about your users than your traffic. You might know how many people use your service and when they tend to log in, but have little idea how many requests per second to expect at peak hours.
 
-**In Entropy, you define the population and measure the load it generates.** The [transit scenario](examples/transjakarta/entropy.yaml) models 1,000 riders. Office commuters make up 45% of the population and check back more often during rush hour. Students follow a different schedule. As their routines overlap, you can measure when traffic peaks, how high it gets and which endpoints carry the most load.
+**In Entropy, you define the population and measure the load it generates.** The [transit scenario](examples/transjakarta/entropy.yaml) models 1,000 riders. Office commuters make up 34% of the population and check back more often during rush hour. Students head home earlier, while closing shifts bring riders back after 22:00. As their routines overlap, you can measure when traffic peaks, how high it gets and which endpoints carry the most load.
 
 ## Features
 
@@ -138,13 +138,30 @@ New projects use `entropy.yaml` and store their world in `.entropy/`. To resume 
 
 The [scenario](examples/transjakarta/entropy.yaml) uses the endpoints of [TransJakarta’s 14 numbered BRT corridors](https://transjakarta.co.id/routes) plus route 13B (Puri Beta – Pancoran) and a reduced set of interchange stops. The [sample server](internal/transit/) generates all trips locally. Stop sequences, service levels, incidents, rider preferences and fares are illustrative. No live feeds, real payments or operator accounts are involved.
 
+**Reading the request rate.** The hosted demo defaults to 10,000 riders at 1×. Averaging 10 requests per second over a day would take 864,000 requests, or about 86 per rider. Compare the same Jakarta hours across days. Riders sleep, leave visits, wait between checks and pause after buying tickets. A single stop check can send two requests.
+
+The model uses [Jakarta’s 2019 TransJakarta peak windows](https://jdih.jakarta.go.id/dokumenPeraturanDirectory/0031/2019PERGUB0031013.pdf#page=4) (06:00–09:00 and 16:00–20:00) as a guide. Shares, app habits and individual schedules are assumptions. Each rider’s schedule shifts by a consistent offset.
+
+| Riders | Share | Typical behavior (WIB) |
+| --- | ---: | --- |
+| Office commuters | 34% | Check vehicles on weekday trips around 07:00 and 17:30. |
+| Students | 16% | Check stop arrivals before classes and around 15:00. |
+| Flexible riders | 12% | Browse routes for midday errands and weekend outings. |
+| Overnight riders | 4% | Check service around midnight and before dawn. |
+| Early shift workers | 10% | Revisit favorite corridors around 05:00 and 14:00, Monday through Saturday. |
+| Closing shift workers | 9% | Travel around noon and check night service after 22:00, Wednesday through Sunday. |
+| Transfer commuters | 8% | Prioritize trip plans and arrivals, comparing stops when waits are long. |
+| Weekend explorers | 7% | Plan weekend outings and respond to venue events. |
+
+Saved riders keep their persona, traits and waking hours across redeploys. Updated routines apply by name. To try the full mix with a persistent demo, use a fresh volume and retain the previous volume for rollback.
+
 **Service hours (WIB).** All 14 numbered corridors run around the clock. During [AMARI service](https://news.detik.com/berita/d-7705774/kode-rute-bus-amari-transj-berubah-mulai-1-januari-2025-cek-infonya) from 22:00 to 05:00, corridor 13 runs between Puri Beta and Tegal Mampang in both directions. Daytime trips extend to Ciledug. The demo approximates 13B departures as 05:00 to before 22:00. Buses already underway finish their original trips. The simulated overnight intervals are 15 minutes on corridor 1 and 20 minutes elsewhere. The API and map use Jakarta wall time even when rider simulation runs faster.
 
 **Follow a rider.** Open Behavior → Visitor journeys. A new visitor can read service conditions or browse routes. A returning rider can open a favorite or revisit a recent corridor. The selected corridor determines the origin and available destinations. After 15:00 Jakarta time, the example suggests the reverse direction. Some destinations require a transfer. Riders may leave at any decision, including before signing in or paying.
 
 | What to look for | How the sample works |
 | --- | --- |
-| Route preferences | Four personas follow different routines. Ranked route IDs, persistent interests, learned rewards and saved favorites influence later visits. |
+| Route preferences | Eight personas follow different routines. Ranked route IDs, persistent interests, learned rewards and saved favorites influence later visits. |
 | Stop comparisons | A stop page fetches stop details and arrivals in parallel. A wait of at least eight minutes can trigger two more arrival checks at distinct stops. |
 | Trip planning | The planner minimizes arrival time across scheduled runs with five minutes to change buses. Entropy reads the destination stop in a dependent second request. Check `planned_trips` and `transfers`. |
 | Wallet and ticket | Protected actions trigger registration, login or token refresh. A synthetic wallet starts with Rp5,000. Trips normally cost Rp2,000 from 05:00 until 07:00 and Rp3,500 otherwise. The simulated 22 June fare is Rp1. A rider can add Rp20,000 or recover after a declined tap. Compare `tickets`, `fares_idr`, `declined_taps` and `topups`. |

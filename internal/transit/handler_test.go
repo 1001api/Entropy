@@ -318,9 +318,12 @@ func TestVenuePlans(t *testing.T) {
 				now = o.Start.Add(20 * time.Minute)
 			}
 		}
-		u, err := simulation.NewUser(c, 800, 94)
+		u, err := simulation.NewUser(c, int64(c.Size), 94)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if u.Persona != "weekend_explorers" {
+			t.Fatalf("expected weekend explorer, got %q", u.Persona)
 		}
 		name := "journeys." + tc.name
 		weights := func(at time.Time) float64 { return u.Explain(c, at)["weights"].(map[string]float64)[name] }

@@ -3,59 +3,108 @@ database: {path: ./.entropy}
 population:
   size: 1000
   locale: id-ID
+  # Assumed mix of app users. Variation shifts both legs together for each rider.
   personas:
     - name: office_commuters
+      share: 0.34
       traits: {consistency: 0.85}
-      arrival_spread: 90m
-      return_interval: 2h
-      return_action: transit.vehicles
-      share: 0.45
       awake: [5, 23]
-      variation: 35m
+      arrival_spread: 90m
+      return_interval: 6h
+      return_action: transit.vehicles
+      variation: 60m
       routine:
-        - {name: commute, return_interval: 12m, days: [mon, tue, wed, thu, fri], between: ["06:00", "09:30"], budget: 15m}
-        - {name: work, days: [mon, tue, wed, thu, fri], between: ["09:30", "17:00"], availability: 0.4, attention: 0.25}
-        - {name: commute, return_interval: 12m, days: [mon, tue, wed, thu, fri], between: ["17:00", "20:30"], budget: 15m}
-        - {name: leisure, days: [sat, sun], between: ["10:00", "20:00"], budget: 30m}
+        - {name: commute, days: [mon, tue, wed, thu, fri], between: ["07:00", "08:15"], return_interval: 12m}
+        - {name: work, days: [mon, tue, wed, thu, fri], between: ["08:15", "17:30"], availability: 0.2, attention: 0.25}
+        - {name: commute, days: [mon, tue, wed, thu, fri], between: ["17:30", "18:45"], return_interval: 12m}
     - name: students
+      share: 0.16
       traits: {sociability: 0.8}
-      arrival_spread: 90m
-      return_interval: 90m
+      awake: [5, 23]
+      arrival_spread: 75m
+      return_interval: 5h
       return_action: transit.stop_arrivals
-      share: 0.25
-      awake: [6, 23]
-      variation: 50m
+      variation: 45m
       routine:
-        - {name: commute, return_interval: 12m, days: [mon, tue, wed, thu, fri], between: ["06:30", "09:00"]}
-        - {name: study, days: [mon, tue, wed, thu, fri], between: ["09:00", "16:00"], attention: 0.3}
-        - {name: leisure, days: [sat, sun], between: ["11:00", "22:00"], budget: 30m}
+        - {name: commute, days: [mon, tue, wed, thu, fri], between: ["06:30", "07:30"], return_interval: 15m}
+        - {name: study, days: [mon, tue, wed, thu, fri], between: ["07:30", "15:00"], availability: 0.15, attention: 0.3}
+        - {name: commute, days: [mon, tue, wed, thu, fri], between: ["15:00", "16:15"], return_interval: 15m}
+        - {name: leisure, days: [sat, sun], between: ["11:00", "22:00"]}
     - name: flexible_riders
+      share: 0.12
       traits: {curiosity: 0.85}
-      arrival_spread: 90m
-      return_interval: 1h
-      return_action: transit.choose_route
-      share: 0.25
       awake: [7, 1]
+      arrival_spread: 2h
+      return_interval: 4h
+      return_action: transit.choose_route
       variation: 90m
       routine:
-        - {name: errands, days: [mon, tue, wed, thu, fri], between: ["10:00", "16:00"]}
-        - {name: leisure, days: [sat, sun], between: ["09:00", "21:00"], budget: 30m}
+        - {name: errands, days: [mon, tue, wed, thu, fri], between: ["10:30", "14:30"], return_interval: 55m}
+        - {name: leisure, days: [sat, sun], between: ["10:00", "21:00"], return_interval: 2h}
     - name: overnight_riders
+      share: 0.04
       traits: {patience: 0.7}
-      arrival_spread: 15m
-      return_interval: 45m
+      awake: [22, 6]
+      arrival_spread: 45m
+      return_interval: 3h
       return_action: transit.route_status
-      share: 0.05
-      awake: [0, 6]
+      variation: 30m
       routine:
-        - {name: night_service, between: ["00:00", "06:00"], attention: 0.4}
+        - {name: night_service, between: ["22:45", "01:00"], return_interval: 30m}
+        - {name: night_service, between: ["04:00", "05:30"], return_interval: 30m}
+    - name: early_shift_workers
+      share: 0.10
+      traits: {consistency: 0.9}
+      awake: [4, 21]
+      arrival_spread: 60m
+      return_interval: 7h
+      return_action: transit.favorite
+      variation: 40m
+      routine:
+        - {name: commute, days: [mon, tue, wed, thu, fri, sat], between: ["05:00", "06:00"], return_interval: 18m}
+        - {name: work, days: [mon, tue, wed, thu, fri, sat], between: ["06:00", "14:00"], attention: 0.2}
+        - {name: commute, days: [mon, tue, wed, thu, fri, sat], between: ["14:00", "15:00"], return_interval: 18m}
+    - name: closing_shift_workers
+      share: 0.09
+      traits: {consistency: 0.75, patience: 0.65}
+      awake: [10, 2]
+      arrival_spread: 90m
+      return_interval: 6h
+      return_action: journeys.return_trip
+      variation: 45m
+      routine:
+        - {name: commute, days: [wed, thu, fri, sat, sun], between: ["12:00", "13:15"], return_interval: 20m}
+        - {name: work, days: [wed, thu, fri, sat, sun], between: ["13:15", "22:00"], attention: 0.2}
+        - {name: night_service, days: [wed, thu, fri, sat, sun], between: ["22:00", "23:15"], return_interval: 15m}
+    - name: transfer_commuters
+      share: 0.08
+      traits: {engagement: 0.8, consistency: 0.8}
+      awake: [5, 23]
+      arrival_spread: 75m
+      return_interval: 6h
+      return_action: transit.stop_arrivals
+      variation: 45m
+      routine:
+        - {name: connection, days: [mon, tue, wed, thu, fri], between: ["06:00", "07:30"], return_interval: 15m}
+        - {name: connection, days: [mon, tue, wed, thu, fri], between: ["17:00", "18:30"], return_interval: 15m}
+    - name: weekend_explorers
+      share: 0.07
+      traits: {curiosity: 0.9, consistency: 0.25}
+      awake: [7, 0]
+      arrival_spread: 3h
+      return_interval: 24h
+      return_action: journeys.plan
+      variation: 60m
+      routine:
+        - {name: leisure, days: [sat, sun], between: ["09:30", "12:00"], return_interval: 45m}
+        - {name: leisure, days: [sat, sun], between: ["18:00", "21:00"], return_interval: 45m}
 simulation:
   timezone: Asia/Jakarta
   time_scale: 1
   events:
     - name: overnight_connections
       between: ["00:00", "00:45"]
-      personas: [overnight_riders]
+      personas: [overnight_riders, closing_shift_workers]
       reach: 0.4
       return_spread: 15m
       ramp_up: 5m
@@ -68,7 +117,7 @@ simulation:
       between: ["06:00", "09:30"]
       duration: [40m, 90m]
       chance: 0.45
-      personas: [office_commuters, students]
+      personas: [office_commuters, students, transfer_commuters]
       reach: 0.25
       return_spread: 20m
       ramp_up: 10m
@@ -86,7 +135,7 @@ simulation:
     - name: gbk_concert_arrivals
       days: [sat]
       between: ["16:00", "19:00"]
-      personas: [students, flexible_riders]
+      personas: [students, flexible_riders, weekend_explorers]
       reach: 0.22
       return_spread: 90m
       ramp_up: 20m
@@ -95,7 +144,7 @@ simulation:
     - name: gbk_concert_exit
       days: [sat]
       between: ["21:30", "23:00"]
-      personas: [students, flexible_riders]
+      personas: [students, flexible_riders, weekend_explorers]
       reach: 0.3
       return_spread: 12m
       decay: 45m
@@ -113,7 +162,7 @@ simulation:
     - name: ancol_outing
       days: [sun]
       between: ["08:00", "12:00"]
-      personas: [students, flexible_riders]
+      personas: [students, flexible_riders, weekend_explorers]
       reach: 0.2
       return_spread: 2h
       ramp_up: 30m
@@ -141,7 +190,7 @@ simulation:
       # Illustrative 2027 planning window. Update as the lunar calendar changes.
       dates: ["2027-02-08", "2027-03-09"]
       between: ["15:30", "18:00"]
-      personas: [office_commuters, students]
+      personas: [office_commuters, students, transfer_commuters]
       reach: 0.55
       return_spread: 70m
       ramp_up: 20m
@@ -206,6 +255,7 @@ features:
         cooldown: 2m
         capture: {session.service: $.status, session.alerts: "$.alerts[*].route_id"}
         modifiers:
+          - {when: {time.activity: {eq: night_service}}, multiply: 3}
           - {when: {time.events.mass_demonstration: {eq: true}}, multiply: 10}
           - {when: {time.events.flash_flood: {eq: true}}, multiply: 5}
           - {when: {time.events.car_free_day: {eq: true}}, multiply: 3}
@@ -232,6 +282,8 @@ features:
         weight: 8
         cooldown: 2m
         requires: {session.routes: {exists: true}, session.destination: {exists: false}}
+        modifiers:
+          - {when: {time.activity: {eq: errands}}, multiply: 3}
         capture:
           session.route_id: $.id
           session.origin: $.origin
@@ -286,6 +338,7 @@ features:
         weight: 8
         cooldown: 30s
         modifiers:
+          - {when: {time.activity: {eq: connection}}, multiply: 3}
           - {when: {time.events.mass_demonstration: {eq: true}}, multiply: 4}
           - {when: {time.events.flash_flood: {eq: true}}, multiply: 2}
           - {when: {time.events.ramadan_commute: {eq: true}}, multiply: 2}
@@ -328,6 +381,7 @@ features:
             - time.events.car_free_day: {eq: true}
             - time.events.flash_flood: {eq: true}
         modifiers:
+          - {when: {time.activity: {eq: connection}}, multiply: 3}
           - {when: {time.events.car_free_day: {eq: true}}, multiply: 4}
           - {when: {time.events.flash_flood: {eq: true}}, multiply: 6}
           - {when: {time.events.mass_demonstration: {eq: true}}, multiply: 3}
@@ -481,6 +535,7 @@ features:
         weight: 9
         requires: {session.destination: {exists: false}, session.purchased: {exists: false}}
         modifiers:
+          - {when: {time.activity: {eq: connection}}, multiply: 3}
           - {when: {time.events.ramadan_commute: {eq: true}}, multiply: 2}
           - {when: {time.events.jakarta_anniversary: {eq: true}}, multiply: 1.5}
           - {when: {session.wait: {gte: 10}}, multiply: 2}
