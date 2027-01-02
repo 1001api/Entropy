@@ -1,6 +1,8 @@
 # Local documentation and planning
 *.md
 !/README.md
+!/README.id.md
+!/README.zh-CN.md
 !/AGENTS.md
 !/skills/entropy/SKILL.md
 !/skills/entropy/references/*.md
