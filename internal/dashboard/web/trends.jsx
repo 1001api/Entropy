@@ -12,8 +12,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { roundedRps, wib } from './metrics'
-import { Expand, ms, number, percent, Summary } from './common'
+import { roundedRps, wib, wibTime } from './metrics'
+import { Expand, ms, number, percent, Summary, tr, L } from './common'
 
 const axis = {
   axisLine: false,
@@ -36,7 +36,7 @@ function IntervalLinks({rows,hash}) {
   const area=usePlotArea()
   if(!area || !rows.length)return null
   const width=area.width/rows.length
-  return rows.map((r,i)=><a key={i} href={hash(i)} tabIndex={-1} aria-label={'Inspect '+wib(r.time)+' WIB'}>
+  return rows.map((r,i)=><a key={i} href={hash(i)} tabIndex={-1} aria-label={tr('Inspect {{time}} WIB', { time: wib(r.time) })}>
     <rect x={area.x+i*width} y={area.y} width={width} height={area.height} fill="transparent"/>
   </a>)
 }
@@ -78,7 +78,7 @@ function Plot({
             scale="band"
             dataKey="time"
             minTickGap={28}
-            tickFormatter={(t) => wib(t).slice(11, minutes < 60 ? 19 : 16)}
+            tickFormatter={(t) => wibTime(t, minutes < 60 ? 'medium' : 'short')}
           />
           <YAxis {...axis} allowDecimals={keys[0] !== 'rps'} width={58} tickFormatter={format} />
           <Tooltip
@@ -106,7 +106,7 @@ function Plot({
                 name={
                   key.startsWith('p')
                     ? key.slice(0, 3).toUpperCase()
-                    : key.replace('_', ' ')
+                    : tr(key.replace('_', ' '))
                 }
                 stroke={colors[key]}
                 strokeWidth={2}
@@ -148,31 +148,31 @@ export function TrendCharts({ rows = [], minutes, end, targets, filters }) {
       <div className="grid gap-5 lg:grid-cols-2">
         <Plot
           {...props}
-          title="Requests per second"
+          title={tr('Requests per second')}
           keys={['rps']}
           format={(value) => number(roundedRps(value))}
           type="bar"
         />
         <Plot
           {...props}
-          title="Latency (ms)"
+          title={tr('Latency (ms)')}
           keys={['p50_ms', 'p95_ms', 'p99_ms']}
         />
         <Plot
           {...props}
-          title="Error rate"
+          title={tr('Error rate')}
           keys={['error_rate']}
           format={percent}
         />
         <Plot
           {...props}
-          title="Active visitors per interval and concurrency"
+          title={tr('Active visitors per interval and concurrency')}
           keys={['visitors', 'open_sessions', 'in_flight']}
         />
       </div>
       <details className="group mt-3">
-        <Summary meta="Dashed lines show alert targets">
-          Inspect an interval
+        <Summary meta={tr('Dashed lines show alert targets')}>
+          <L>Inspect an interval</L>
         </Summary>
         <div className="mt-2 grid max-h-72 gap-x-5 overflow-auto sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {rows.map((r, i) => (
@@ -183,8 +183,8 @@ export function TrendCharts({ rows = [], minutes, end, targets, filters }) {
                 '#report?' + new URLSearchParams({ ...filters, minutes, end, bucket: i })
               }
             >
-              <span>{wib(r.time).slice(11)}</span>
-              <span className="text-xs text-slate-600">{number(r.requests)} requests</span>
+              <span>{wibTime(r.time)}</span>
+              <span className="text-xs text-slate-600">{tr('{{count}} requests', { count: number(r.requests) })}</span>
             </a>
           ))}
         </div>
@@ -200,7 +200,7 @@ function ResourceGroup({ title, items }) {
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {items.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs text-slate-600">{label}</dt>
+            <dt className="text-xs text-slate-600">{tr(label)}</dt>
             <dd className="mt-1 font-semibold tabular-nums">
               {typeof value === 'number' ? number(value) : value ?? '-'}
             </dd>
@@ -218,10 +218,10 @@ export function WorkerResources({ report, worker }) {
   return (
     <div className="px-2">
       <p className="mb-3 text-xs text-slate-600">
-        {number(runtime.population)} visitors · {number(runtime.open_sessions)} open sessions ·{' '}
-        {size(runtime.database_mb)} on disk
+        {tr('{{count}} visitors', { count: number(runtime.population) })} · {tr('{{count}} open sessions', { count: number(runtime.open_sessions) })} ·{' '}
+        {tr('{{size}} on disk', { size: size(runtime.database_mb) })}
       </p>
-      <ResourceGroup title="Memory" items={[
+      <ResourceGroup title={tr('Memory')} items={[
         ['Process RAM (RSS)', size(runtime.rss_mb)],
         ['Peak RAM since start', size(runtime.peak_rss_mb)],
         ['Go runtime', size(runtime.go_memory_mb)],
@@ -230,18 +230,18 @@ export function WorkerResources({ report, worker }) {
       ]} />
       <p className="mb-3 text-xs text-slate-600">
         {runtime.rss_mb == null
-          ? 'Process RAM is unavailable on this host.'
-          : 'Process RAM includes the dashboard and database cache.'}{' '}
-        Heap and runtime figures overlap.
+          ? <L>Process RAM is unavailable on this host.</L>
+          : <L>Process RAM includes the dashboard and database cache.</L>}{' '}
+        <L>Heap and runtime figures overlap.</L>
       </p>
-      <ResourceGroup title="Execution" items={[
+      <ResourceGroup title={tr('Execution')} items={[
         ['CPU', runtime.cpu_percent == null ? null : number(runtime.cpu_percent) + '%'],
         ['Busy workers', runtime.busy],
         ['Total workers', runtime.workers],
         ['Requests in flight', runtime.in_flight],
         ['Queued saves', runtime.queue],
       ]} />
-      <ResourceGroup title="Scheduling" items={[
+      <ResourceGroup title={tr('Scheduling')} items={[
         ['Clock speed', runtime.speed == null ? null : number(runtime.speed) + '×'],
         ['Overdue', worker?.overdue],
         ['Oldest delay', worker?.oldest_delay],

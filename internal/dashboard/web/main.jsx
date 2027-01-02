@@ -15,6 +15,7 @@ import {
     Ban,
     ChartNoAxesCombined,
     CircleAlert,
+    Check,
     History,
     Layers,
     LayoutDashboard,
@@ -32,24 +33,11 @@ import {
     Users,
     Zap,
 } from "lucide-react";
-import {
-    button,
-    card,
-    link,
-    table,
-    title,
-    number,
-    percent,
-    ms,
-    useRows,
-    useStream,
-    Message,
-    Visitor,
-    Grains,
-    Summary,
-    Expand,
-} from "./common";
+import { CN, ID, US } from "country-flag-icons/react/3x2";
+import { L, button, card, link, table, title, number, percent, ms, useRows, useStream, Message, Visitor, Grains, Summary, Expand, tr } from "./common";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { i18n, i18nReady } from "./i18n";
 import { createRoot } from "react-dom/client";
 import { wib } from "./metrics";
 import { Overview, Endpoints } from "./overview";
@@ -136,17 +124,17 @@ function Timeline({ rows }) {
                             .join(" · ")}
                     </b>
                     <div>
-                        Visitor <Visitor id={e.user_id} /> · {wib(e.wall)} WIB ·{" "}
+                        <L>Visitor</L> <Visitor id={e.user_id} /> · {wib(e.wall)} WIB ·{" "}
                         {ms(e.duration_ms)}
                     </div>
                     <details className="group space-y-2">
                         <Summary
                             meta={
                                 e.requests?.length > 0 &&
-                                "parallel requests (" + e.requests.length + ")"
+                                tr("parallel requests ({{count}})", { count: e.requests.length })
                             }
                         >
-                            Event details
+                            <L>Event details</L>
                         </Summary>
                         {e.requests?.map((r, j) => (
                             <div key={j}>
@@ -194,7 +182,7 @@ function timestamp(k, page) {
 }
 function cell(k, v, page) {
     if (v == null) return "-";
-    if (k === "active" && typeof v === "boolean") return v ? "Yes" : "No";
+    if (k === "active" && typeof v === "boolean") return v ? tr("Yes") : tr("No");
     if (timestamp(k, page)) return wib(v);
     if (k === "user_id") return <Visitor id={v} />;
     if (k.endsWith("_rate") || k === "participation") return percent(v);
@@ -208,6 +196,7 @@ function cell(k, v, page) {
     return String(v);
 }
 function Table({ rows, page }) {
+    const { t } = useTranslation();
     const first = [
         "user_id",
         "session_id",
@@ -241,10 +230,8 @@ function Table({ rows, page }) {
                                 className="first-letter:uppercase"
                             >
                                 {k === "label" && page === "metrics"
-                                    ? "Interval"
-                                    : k
-                                          .replace("_id", " ID")
-                                          .replaceAll("_", " ")}
+                                    ? t("messages.interval")
+                                    : tr(k.replace("_id", " ID").replaceAll("_", " "))}
                                 {timestamp(k, page) && " (WIB)"}
                             </th>
                         ))}
@@ -278,6 +265,7 @@ function Table({ rows, page }) {
 }
 
 function Report({ path, page, filters }) {
+    const { t } = useTranslation();
     const [offset, move] = useState(0);
     const [refresh, reload] = useState(0);
     const state = useRows(
@@ -312,7 +300,7 @@ function Report({ path, page, filters }) {
                     disabled={loading}
                     onClick={() => reload(refresh + 1)}
                 >
-                    Refresh
+                    {t("actions.refresh")}
                 </button>
                 {!!rows?.length && (
                     <a
@@ -326,7 +314,7 @@ function Report({ path, page, filters }) {
                             ".json"
                         }
                     >
-                        Download page as JSON
+                        {t("actions.downloadPage")}
                     </a>
                 )}
             </div>
@@ -344,15 +332,15 @@ function Report({ path, page, filters }) {
                         disabled={!offset || loading}
                         onClick={() => move(offset - 20)}
                     >
-                        Previous
+                        {t("actions.previous")}
                     </button>
-                    Page {offset / 20 + 1}
+                    {t("actions.page", { page: offset / 20 + 1 })}
                     <button
                         className={button}
                         disabled={rows?.length !== 20 || loading}
                         onClick={() => move(offset + 20)}
                     >
-                        Next
+                        {t("actions.next")}
                     </button>
                 </div>
             )}
@@ -377,9 +365,9 @@ function RequestDetails({ path, back }) {
     return (
         <>
             <a className={link} href={back}>
-                Back to Overview
+                <L>Back to Overview</L>
             </a>
-            <h1 className={title}>{labels.join(" · ") || "Request details"}</h1>
+            <h1 className={title}>{labels.join(" · ") || tr("Request details")}</h1>
             {!r ? (
                 <Message state={state} />
             ) : (
@@ -396,8 +384,8 @@ function RequestDetails({ path, back }) {
                         </p>
                         {Date.now() - Date.parse(r.start) > 21600000 && (
                             <p className="text-amber-800">
-                                Some of this window is outside the six-hour
-                                retention period.
+                                <L>Some of this window is outside the six-hour
+                                retention period.</L>
                             </p>
                         )}
                     </section>
@@ -415,10 +403,11 @@ function RequestDetails({ path, back }) {
 }
 
 function ThemeToggle() {
+    const { t } = useTranslation();
     const root = document.documentElement;
     const [light, setLight] = useState(root.classList.contains("light"));
     const Icon = light ? Moon : Sun;
-    const label = light ? "Switch to dark mode" : "Switch to light mode";
+    const label = light ? t("theme.dark") : t("theme.light");
     function toggle() {
         const next = root.classList.toggle("light");
         setLight(next);
@@ -440,9 +429,67 @@ function ThemeToggle() {
     );
 }
 
+function LanguagePicker({ compact }) {
+    const { t } = useTranslation();
+    const language = i18n.resolvedLanguage || "en-US";
+    const details = useRef(null);
+    useEffect(() => {
+        const closeOutside = (event) => {
+            if (!details.current?.contains(event.target)) details.current?.removeAttribute("open");
+        };
+        document.addEventListener("pointerdown", closeOutside);
+        return () => document.removeEventListener("pointerdown", closeOutside);
+    }, []);
+    const options = [
+        { value: "en-US", label: "English (US)", Flag: US },
+        { value: "id", label: "Bahasa Indonesia", Flag: ID },
+        { value: "zh-CN", label: "简体中文", Flag: CN },
+    ];
+    const { Flag: ActiveFlag, label } = options.find(option => option.value === language) ?? options[0];
+    const title = t("language.label") + ", " + label;
+    return (
+        <details className="language-picker relative" ref={details} onKeyDown={(event) => {
+            if (event.key === "Escape" && details.current) {
+                details.current.open = false;
+                details.current.querySelector("summary")?.focus();
+            }
+        }}>
+            <summary
+                className="sidebar-button cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                aria-label={title}
+                title={title}
+            >
+                <ActiveFlag aria-hidden="true" className="h-3.5 w-5 rounded-[2px]" />
+            </summary>
+            <div className={"language-menu absolute z-30 w-48 rounded-xl border border-slate-200 bg-white p-1 " + (compact ? "bottom-0 left-full ml-2" : "-right-10 bottom-full mb-2")}>
+                {options.map(({ value, label, Flag }) => (
+                    <button
+                        key={value}
+                        type="button"
+                        className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-700 aria-pressed:bg-teal-100 aria-pressed:text-teal-900"
+                        aria-pressed={language === value}
+                        onClick={() => {
+                            details.current.open = false;
+                            void i18n.changeLanguage(value);
+                        }}
+                    >
+                        <Flag aria-hidden="true" className="h-3.5 w-5 shrink-0 rounded-[2px]" />
+                        <span className="flex-1" lang={value}>{label}</span>
+                        {language === value && <Check size={16} aria-hidden="true" />}
+                    </button>
+                ))}
+            </div>
+        </details>
+    );
+}
+
+const pageLabel = (t, id) =>
+    t(`navigation.pages.${id}`, { defaultValue: pages[id] || id });
+
 const desktop = window.matchMedia("(min-width: 48rem)");
 
 function Sidebar({ page, counts, target }) {
+    const { t } = useTranslation();
     const drawer = useRef(null);
     const [mobile, setMobile] = useState(!desktop.matches);
     const [collapsed, setCollapsed] = useState(() => {
@@ -477,9 +524,12 @@ function Sidebar({ page, counts, target }) {
     function item(id) {
         const count = counts[id];
         const detail = count
-            ? number(count) + (id === "errors" ? " in the past minute" : " currently blocked")
+            ? t(id === "errors" ? "navigation.errorCount" : "navigation.blockedCount", {
+                  count,
+                  formattedCount: number(count),
+              })
             : "";
-        const label = pages[id] + (detail ? ", " + detail : "");
+        const label = pageLabel(t, id) + (detail ? ", " + detail : "");
         return (
             <a
                 key={id}
@@ -492,7 +542,7 @@ function Sidebar({ page, counts, target }) {
                 onClick={() => drawer.current?.close()}
             >
                 <Icon name={id} />
-                {!compact && pages[id]}
+                {!compact && pageLabel(t, id)}
                 {!!count && (
                     <span className={compact
                         ? "absolute top-1 right-1 size-2 rounded-full bg-amber-600"
@@ -510,7 +560,11 @@ function Sidebar({ page, counts, target }) {
             Entropy
         </span>
     );
-    const action = mobile ? "Close menu" : compact ? "Expand sidebar" : "Collapse sidebar";
+    const action = mobile
+        ? t("navigation.closeMenu")
+        : compact
+          ? t("navigation.expandSidebar")
+          : t("navigation.collapseSidebar");
     const sidebar = (
         <div className="flex h-full flex-col">
             <header className="flex h-16 shrink-0 items-center justify-between px-3.5">
@@ -524,17 +578,21 @@ function Sidebar({ page, counts, target }) {
                     ) : <PanelLeftClose size={18} />}
                 </button>
             </header>
-            <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-4" aria-label="Dashboard">
-                {Object.entries(groups).map(([group, links]) => (
-                    <section key={group} aria-label={group}
-                        className={compact ? "mt-2 border-t border-slate-200 pt-2 first:mt-0 first:border-0 first:pt-0" : "mt-5 first:mt-0"}>
-                        {!compact && <h2 className="mb-1 px-3 text-[11px] font-semibold tracking-widest text-slate-600 uppercase">{group}</h2>}
-                        {Object.keys(links).map(id => id === "target" && !target ? null : item(id))}
-                    </section>
-                ))}
+            <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-4" aria-label={t("navigation.dashboard")}>
+                {Object.entries(groups).map(([group, links]) => {
+                    const label = t(`navigation.groups.${group.toLowerCase()}`);
+                    return (
+                        <section key={group} aria-label={label}
+                            className={compact ? "mt-2 border-t border-slate-200 pt-2 first:mt-0 first:border-0 first:pt-0" : "mt-5 first:mt-0"}>
+                            {!compact && <h2 className="mb-1 px-3 text-[11px] font-semibold tracking-widest text-slate-600 uppercase">{label}</h2>}
+                            {Object.keys(links).map(id => id === "target" && !target ? null : item(id))}
+                        </section>
+                    );
+                })}
             </nav>
-            <footer className={"flex shrink-0 items-center justify-between gap-1 border-t border-slate-200 p-3 " + (compact ? "flex-col" : "")}>
+            <footer className={"flex shrink-0 items-center justify-end gap-1 border-t border-slate-200 px-2 py-3 " + (compact ? "flex-col" : "")}>
                 {item("configuration")}
+                <LanguagePicker compact={compact} />
                 <ThemeToggle />
             </footer>
         </div>
@@ -548,11 +606,11 @@ function Sidebar({ page, counts, target }) {
         <>
             <header className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3">
                 {brand}
-                <button className="sidebar-button" aria-label="Open menu" aria-haspopup="dialog" onClick={() => drawer.current.showModal()}>
+                <button className="sidebar-button" aria-label={t("navigation.openMenu")} aria-haspopup="dialog" onClick={() => drawer.current.showModal()}>
                     <Menu size={20} />
                 </button>
             </header>
-            <dialog ref={drawer} aria-label="Dashboard menu"
+            <dialog ref={drawer} aria-label={t("navigation.dashboardMenu")}
                 className="sidebar-drawer m-0 h-dvh max-h-none w-72 max-w-[90vw] bg-white text-slate-900 backdrop:bg-black/50"
                 onClick={event => {
                     if (event.target === event.currentTarget) drawer.current.close();
@@ -564,19 +622,20 @@ function Sidebar({ page, counts, target }) {
 }
 
 function Diagnostics({ page, filters }) {
+    const { t } = useTranslation();
     const [refresh, reload] = useState(0);
     const state = useRows("report?" + new URLSearchParams(filters), refresh);
     return (
         <section className="space-y-4 fullscreen:overflow-auto fullscreen:bg-(--canvas) fullscreen:p-5">
             <header className="flex items-center gap-2">
-                <h1 className={title + " mr-auto"}>{pages[page]}</h1>
-                <Expand label={pages[page]} />
+                <h1 className={title + " mr-auto"}>{pageLabel(t, page)}</h1>
+                <Expand label={pageLabel(t, page)} />
                 <button
                     className={button}
                     disabled={state.loading}
                     onClick={() => reload(refresh + 1)}
                 >
-                    Refresh
+                    {t("actions.refresh")}
                 </button>
             </header>
             {state.rows ? (
@@ -597,6 +656,7 @@ const filteredPages = [
 ];
 
 function App() {
+    const { t } = useTranslation();
     const [hash, route] = useState(location.hash.slice(1));
     const [{ path: configPath = "", state: runState, demo, target }, selectConfig] = useState({});
     const [draftPath, setDraftPath] = useState("");
@@ -641,8 +701,8 @@ function App() {
         blocked: health.rows?.[0]?.blocked,
     };
     const heading = path.startsWith("users/")
-        ? "Visitor " + path.split("/")[1] + " history"
-        : pages[page];
+        ? t("navigation.pages.visitorHistory", { id: path.split("/")[1] })
+        : pageLabel(t, page);
     useEffect(() => {
         function navigate() {
             const next = location.hash.slice(1);
@@ -659,11 +719,11 @@ function App() {
             <Sidebar target={target} page={page} counts={counts} />
             <main className="space-y-4 px-3 sm:space-y-5 pt-5 pb-16 wrap-anywhere sm:px-8 md:pt-7 xl:px-14">
                 {target && (
-                    <aside aria-label="Simulation notice" className="flex items-start gap-3 rounded-xl border border-amber-600/40 bg-amber-600/10 px-4 py-3 text-amber-800">
+                    <aside aria-label={tr('Simulation notice')} className="flex items-start gap-3 rounded-xl border border-amber-600/40 bg-amber-600/10 px-4 py-3 text-amber-800">
                         <TriangleAlert aria-hidden="true" size={18} className="mt-0.5 shrink-0" />
                         <p>
-                            <strong>Simulated TransJakarta API.</strong>{" "}
-                            Entropy sends requests to a local replica. This demo has no connection to TransJakarta’s official systems. Do not use it for travel planning.
+                            <strong><L>Simulated TransJakarta API.</L></strong>{" "}
+                            <L>Entropy sends requests to a local replica. This demo has no connection to TransJakarta’s official systems. Do not use it for travel planning.</L>
                         </p>
                     </aside>
                 )}
@@ -722,7 +782,7 @@ function App() {
                                         refreshBehavior((n) => n + 1)
                                     }
                                 >
-                                    Refresh
+                                    {t("actions.refresh")}
                                 </button>
                             )}
                             <Expand label={heading} />
@@ -759,4 +819,8 @@ function App() {
         </>
     );
 }
-createRoot(document.getElementById("root")).render(<App />);
+i18nReady.then(() => {
+    document.documentElement.lang = i18n.resolvedLanguage || "en-US";
+    document.title = i18n.t("app.title");
+    createRoot(document.getElementById("root")).render(<App />);
+});

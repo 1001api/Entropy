@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dateTime, intervals, roundedRps, wib } from './metrics.js'
+import { dateTime, intervals, roundedRps, wib, wibTime } from './metrics.js'
 
-test('dates use dd/mm/yyyy and preserve the simulation time zone', () => {
+test('dates use US English and preserve the simulation time zone', () => {
   const time = '2025-12-31T17:02:03Z'
-  assert.equal(wib(time), '01/01/2026 00:02:03')
-  assert.equal(dateTime(time, 'UTC'), '31/12/2025 17:02:03')
+  assert.equal(wib(time), '1/1/26 12:02:03 AM')
+  assert.equal(wibTime(time, 'short'), '12:02 AM')
+  assert.equal(dateTime(time, 'UTC'), '12/31/25 5:02:03 PM')
 })
 
 test('charts preserve WIB gaps and distinguish business rejections from errors', () => {
@@ -18,7 +19,7 @@ test('charts preserve WIB gaps and distinguish business rejections from errors',
     'minute',
   )
   assert.equal(data[17].success, 58)
-  assert.deepEqual(data[18], { label: '31/12/2025 23:59' })
+  assert.deepEqual(data[18], { label: '12/31/25 11:59 PM' })
   assert.equal(data[19].errors, 1)
 })
 
@@ -32,8 +33,8 @@ test('WIB chart intervals span day and year boundaries', () => {
     },
   ]
   for (const [grain, previous] of [
-    ['hour', '31/12/2025 23:00'],
-    ['day', '31/12/2025 00:00'],
+    ['hour', '12/31/25 11:00 PM'],
+    ['day', '12/31/25 12:00 AM'],
   ]) {
     const data = intervals(rows, grain)
     assert.equal(data.length, 20)

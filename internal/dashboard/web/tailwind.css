@@ -107,6 +107,10 @@
   overflow: clip;
 }
 
+.sidebar:has(.language-picker[open]) {
+  overflow: visible;
+}
+
 .sidebar:not(.compact) > div {
   min-width: 239px;
 }
@@ -142,6 +146,14 @@
 
 .sidebar-link[aria-current] {
   @apply bg-teal-100/70 font-semibold text-teal-900;
+}
+
+footer .sidebar-link {
+  @apply mx-0 min-w-0 gap-1.5 px-1.5 wrap-anywhere;
+}
+
+footer .sidebar-link svg {
+  @apply shrink-0;
 }
 
 .compact .sidebar-link {

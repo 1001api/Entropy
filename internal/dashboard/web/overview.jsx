@@ -8,22 +8,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { WorldEvents } from './world'
-import {
-  Count,
-  button,
-  card,
-  link,
-  table,
-  title,
-  number,
-  percent,
-  ms,
-  useRows,
-
-  Message,
-  Summary,
-  Visitor,
-} from './common'
+import { L, Count, button, card, link, table, title, number, percent, ms, useRows, Message, Summary, Visitor, tr } from './common'
 import { times } from './filters'
 import { States, Outcomes } from './insights'
 import { FunnelPreview } from './behavior'
@@ -65,7 +50,7 @@ function Stat({ label, current, previous, format = number, unit }) {
       <dd>{format(current)}</dd>
       {previous != null && (
         <small className={note}>
-          Prev {format(previous)} · {delta(current, previous, unit)}
+          {tr('Prev {{value}} · {{delta}}', { value: format(previous), delta: delta(current, previous, unit) })}
         </small>
       )}
     </div>
@@ -78,7 +63,7 @@ function Targets({ targets, setTargets }) {
       <Summary
         meta={number(targets.error) + '% errors · ' + ms(targets.p95) + ' P95'}
       >
-        Alert targets
+        <L>Alert targets</L>
       </Summary>
       <form
         className="mt-3 flex flex-wrap items-center gap-4"
@@ -97,7 +82,7 @@ function Targets({ targets, setTargets }) {
       >
         {['error', 'p95'].map((k) => (
           <label key={k}>
-            {k === 'error' ? 'Error rate %' : 'P95 ms'}{' '}
+            <L>{k === 'error' ? 'Error rate %' : 'P95 ms'}</L>{' '}
             <input
               className="ml-1 w-24 rounded border border-slate-300 px-2 py-1"
               type="number"
@@ -110,7 +95,7 @@ function Targets({ targets, setTargets }) {
             />
           </label>
         ))}
-        <button className={button}>Apply targets</button>
+        <button className={button}><L>Apply targets</L></button>
       </form>
     </details>
   )
@@ -137,29 +122,29 @@ export function Endpoints({ report, targets = readTargets(), limit, href }) {
   return (
     <section className={card}>
       <header className={heading}>
-        <h2 className={sectionTitle}>Endpoint performance</h2>
+        <h2 className={sectionTitle}><L>Endpoint performance</L></h2>
         <select
           className={button}
-          aria-label="Rank endpoints by"
+          aria-label={tr('Rank endpoints by')}
           value={sort}
           onChange={(e) => change(e.target.value)}
         >
-          <option value="errors">Most errors</option>
-          <option value="error_rate">Highest error rate</option>
-          <option value="p95_ms">Slowest P95</option>
-          <option value="count">Most traffic</option>
+          <option value="errors"><L>Most errors</L></option>
+          <option value="error_rate"><L>Highest error rate</L></option>
+          <option value="p95_ms"><L>Slowest P95</L></option>
+          <option value="count"><L>Most traffic</L></option>
           {report.previous && (
-            <option value="increase">Largest P95 increase</option>
+            <option value="increase"><L>Largest P95 increase</L></option>
           )}
         </select>
         {limit && (
           <a className={link} href={href()}>
-            View all ({rows.length})
+            {tr('View all ({{count}})', { count: rows.length })}
           </a>
         )}
       </header>
       {!rows.length ? (
-        <p className={note}>No requests in this window.</p>
+        <p className={note}><L>No requests in this window.</L></p>
       ) : (
         <div className="overflow-auto" tabIndex={0}>
           <table className={table + ' whitespace-nowrap'}>
@@ -176,7 +161,7 @@ export function Endpoints({ report, targets = readTargets(), limit, href }) {
                   'P99',
                   'P95 change',
                 ].map((x) => (
-                  <th key={x}>{x}</th>
+                  <th key={x}>{tr(x)}</th>
                 ))}
               </tr>
             </thead>
@@ -188,7 +173,7 @@ export function Endpoints({ report, targets = readTargets(), limit, href }) {
                       {e.name}
                     </a>
                     {exceeds(e, targets) && (
-                      <div className="text-xs text-amber-800">Above target</div>
+                      <div className="text-xs text-amber-800"><L>Above target</L></div>
                     )}
                   </td>
                   <td>{number(roundedRps(e.count / seconds))}</td>
@@ -214,8 +199,8 @@ function Workload({ current, href }) {
     <>
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={card}>
-          <h2 className={sectionTitle}>HTTP status</h2>
-          {!current.requests && <p className={note}>No attempts recorded.</p>}
+          <h2 className={sectionTitle}><L>HTTP status</L></h2>
+          {!current.requests && <p className={note}><L>No attempts recorded.</L></p>}
           {current.status_classes.map((x) => (
             <details
               key={x.status}
@@ -236,7 +221,7 @@ function Workload({ current, href }) {
               <div className="mt-2 flex flex-wrap gap-3">
                 {Object.entries(x.counts).map(([status, n]) => (
                   <a className={link} key={status} href={href({ status })}>
-                    {status === '0' ? 'No response' : status} ({number(n)})
+                    {status === '0' ? <L>No response</L> : status} ({number(n)})
                   </a>
                 ))}
               </div>
@@ -245,20 +230,20 @@ function Workload({ current, href }) {
         </section>
         <section className={card}>
           {[
-            ['Failure reasons', current.reasons],
-            ['Business rejections', current.rejections],
+            [tr('Failure reasons'), current.reasons],
+            [tr('Business rejections'), current.rejections],
           ].map(([label, items]) => (
             <div key={label} className="mb-3">
               <h2 className={sectionTitle}>{label}</h2>
-              {!items.length && <p className={note}>None recorded</p>}
+              {!items.length && <p className={note}><L>None recorded</L></p>}
               {items.map((x) => (
                 <div className="mt-2" key={x.reason}>
                   <a className={link} href={href({ outcome: x.reason })}>
-                    {x.reason || 'Unclassified'}
+                    {x.reason || <L>Unclassified</L>}
                   </a>{' '}
                   · {number(x.count)}
                   <div className={note}>
-                    Most affected · {x.top} ({x.counts[x.top]})
+                    <L>Most affected</L> · {x.top} ({x.counts[x.top]})
                   </div>
                 </div>
               ))}
@@ -272,23 +257,23 @@ function Workload({ current, href }) {
         return (
           <section className={card} key={kind}>
             <h2 className={sectionTitle + ' mb-3'}>
-              {feature ? 'Feature traffic' : 'Business operations'}
+              {feature ? <L>Feature traffic</L> : <L>Business operations</L>}
             </h2>
             {!items.length ? (
               <p className={note}>
-                No {feature ? 'requests' : 'completed actions'} recorded.
+                <L>{feature ? 'No requests recorded.' : 'No completed actions recorded.'}</L>
               </p>
             ) : (
               <div className="overflow-auto" tabIndex={0}>
                 <table className={table + ' whitespace-nowrap'}>
                   <thead>
                     <tr>
-                      <th>{feature ? 'Feature' : 'Action'}</th>
-                      {feature && <th>Share</th>}
-                      <th>{feature ? 'Requests' : 'Executions'}</th>
-                      <th>Successful</th>
-                      <th>Rejected</th>
-                      <th>Failed</th>
+                      <th>{feature ? <L>Feature</L> : <L>Action</L>}</th>
+                      {feature && <th><L>Share</L></th>}
+                      <th>{feature ? <L>Requests</L> : <L>Executions</L>}</th>
+                      <th><L>Successful</L></th>
+                      <th><L>Rejected</L></th>
+                      <th><L>Failed</L></th>
                       <th>P95</th>
                     </tr>
                   </thead>
@@ -306,7 +291,7 @@ function Workload({ current, href }) {
                               className="mr-2"
                               max={current.requests}
                               value={x.count}
-                              aria-label={x.name + ' requests'}
+                              aria-label={tr('{{name}} requests', { name: x.name })}
                             />
                             {percent(x.count / current.requests)}
                           </td>
@@ -327,7 +312,7 @@ function Workload({ current, href }) {
       })}
       {Object.keys(current.counters).length > 0 && (
         <section className={card}>
-          <h2 className={sectionTitle + ' mb-3'}>Custom counters</h2>
+          <h2 className={sectionTitle + ' mb-3'}><L>Custom counters</L></h2>
           <dl className={metrics}>
             {Object.entries(current.counters).map(([k, v]) => (
               <Stat key={k} label={k} current={v} />
@@ -345,20 +330,20 @@ function Lifetime({ data }) {
   if (!a) return null
   return (
     <details className={card + ' group'}>
-      <Summary meta={number(a.requests) + ' requests'}>
-        Lifetime statistics and recent visitors
+      <Summary meta={tr('{{count}} requests', { count: number(a.requests) })}>
+        <L>Lifetime statistics and recent visitors</L>
       </Summary>
       <dl className={metrics + ' my-4'}>
-        <Stat label="Total activity" current={a.total} />
-        <Stat label="Requests" current={a.requests} />
-        <Stat label="Errors" current={a.errors} />
+        <Stat label={tr('Total activity')} current={a.total} />
+        <Stat label={tr('Requests')} current={a.requests} />
+        <Stat label={tr('Errors')} current={a.errors} />
         <Stat
-          label="Error rate"
+          label={tr('Error rate')}
           current={a.requests ? a.errors / a.requests : null}
           format={rate}
         />
         <Stat
-          label="Mean latency"
+          label={tr('Mean latency')}
           current={a.requests ? a.duration_ms / a.requests : null}
           format={ms}
         />
@@ -375,7 +360,7 @@ function Lifetime({ data }) {
           }}
         >
           <h3 className="font-semibold">
-            Recent visitors {held ? '· Paused' : ''}
+            <L>Recent visitors</L> {held && <>· <L>Paused</L></>}
           </h3>
           {(held || a.visitors || []).map((e) => (
             <p key={e.user_id} className="mt-2">
@@ -384,7 +369,7 @@ function Lifetime({ data }) {
           ))}
         </div>
         <div>
-          <h3 className="font-semibold">Events by action</h3>
+          <h3 className="font-semibold"><L>Events by action</L></h3>
           {Object.entries(a.actions || {})
             .sort((a, b) => b[1] - a[1])
             .map(([name, n]) => (
@@ -402,7 +387,7 @@ function Coverage({ coverage }) {
   const { endpoints, total, missing, missing_actions } = coverage
   return (
     <section className={card}>
-      <h2 className={sectionTitle}>Coverage</h2>
+      <h2 className={sectionTitle}><L>Coverage</L></h2>
       {total ? (
         <div className="my-4 flex flex-wrap items-center gap-x-5 gap-y-2">
           <strong className="whitespace-nowrap text-3xl font-semibold tracking-tight text-teal-800">
@@ -411,9 +396,9 @@ function Coverage({ coverage }) {
           <div className="flex-[1_1_14rem]">
             <p>
               <b>
-                {number(endpoints)} of {number(total)}
+                {tr('{{first}} of {{total}}', { first: number(endpoints), total: number(total) })}
               </b>{' '}
-              configured endpoints exercised
+              <L>configured endpoints exercised</L>
             </p>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
               <div
@@ -424,7 +409,7 @@ function Coverage({ coverage }) {
           </div>
         </div>
       ) : (
-        <p className="my-3 text-slate-600">No configured endpoints.</p>
+        <p className="my-3 text-slate-600"><L>No configured endpoints.</L></p>
       )}
       <div className="grid items-start gap-x-8 lg:grid-cols-2">
         {[
@@ -436,7 +421,7 @@ function Coverage({ coverage }) {
               key={label}
               className="group border-t border-slate-200 pt-1"
             >
-              <Summary meta={number(items.length)}>{label}</Summary>
+              <Summary meta={number(items.length)}>{tr(label)}</Summary>
               <ul className="max-h-60 divide-y divide-slate-200 overflow-auto rounded-lg bg-slate-50 px-3 font-mono text-xs">
                 {items.map((name, i) => (
                   <li className="py-2" key={i}>
@@ -450,8 +435,8 @@ function Coverage({ coverage }) {
               key={label}
               className="flex justify-between border-t border-slate-200 pt-3 text-slate-600"
             >
-              {label}
-              <span>None</span>
+              {tr(label)}
+              <span><L>None</L></span>
             </p>
           ),
         )}
@@ -481,53 +466,47 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
   const href = (extra = {}) =>
     '#report?' + new URLSearchParams({ ...filters, end: r.end, ...extra })
   const alerts = []
-  if (report.error && r) alerts.push(['Refresh failed. Showing the last report.', '#live'])
+  if (report.error && r) alerts.push([tr('Refresh failed. Showing the last report.'), '#live'])
   if (status === 'Reconnecting')
-    alerts.push(['Live stream reconnecting', '#live'])
-  if (health.error) alerts.push(['Worker snapshot unavailable', '#health'])
+    alerts.push([tr('Live stream reconnecting'), '#live'])
+  if (health.error) alerts.push([tr('Worker snapshot unavailable'), '#health'])
   if (worker?.blocked)
-    alerts.push([number(worker.blocked) + ' blocked actions', '#blocked'])
+    alerts.push([tr('{{count}} blocked actions', { count: number(worker.blocked) }), '#blocked'])
   if (worker?.overdue)
     alerts.push([
-      number(worker.overdue) +
-        ' overdue decisions · oldest ' +
-        worker.oldest_delay,
+      tr('{{count}} overdue decisions · oldest {{duration}}', { count: number(worker.overdue), duration: worker.oldest_delay }),
       '#health',
     ])
   if (r) {
     if (Date.now() - Date.parse(r.end) > (minutes >= 60 ? 90000 : 30000))
-      alerts.push(['Report data is stale', href()])
-    if (r.anomalies?.length) alerts.push([number(r.anomalies.length) + ' unusual intervals', '#anomalies'])
+      alerts.push([tr('Report data is stale'), href()])
+    if (r.anomalies?.length) alerts.push([tr('{{count}} unusual intervals', { count: number(r.anomalies.length) }), '#anomalies'])
     if (c.errors)
       alerts.push([
-        number(c.errors) +
-          (c.errors === 1 ? ' failure' : ' failures') +
+        tr(c.errors === 1 ? '{{count}} failure' : '{{count}} failures', { count: number(c.errors) }) +
           (c.error_rate * 100 > targets.error
             ? ' · ' +
-              rate(c.error_rate) +
-              ' error rate exceeds ' +
-              number(targets.error) +
-              '%'
+              tr('{{rate}} error rate exceeds {{target}}%', { rate: rate(c.error_rate), target: number(targets.error) })
             : ''),
         href({ failed: 1 }),
       ])
     if (c.p95_ms > targets.p95)
       alerts.push([
-        'P95 latency · ' + ms(c.p95_ms) + ' exceeds ' + ms(targets.p95),
+        tr('P95 latency · {{value}} exceeds {{target}}', { value: ms(c.p95_ms), target: ms(targets.p95) }),
         href(),
       ])
     const uncertain = c.reasons.find((x) => x.reason === 'uncertain')
     if (uncertain)
       alerts.push([
-        number(uncertain.count) + ' uncertain writes',
+        tr('{{count}} uncertain writes', { count: number(uncertain.count) }),
         href({ outcome: 'uncertain' }),
       ])
     const bad = c.endpoints.filter((e) => exceeds(e, targets))
     if (bad.length)
       alerts.push([
         (bad.length === 1
-          ? 'Endpoint above target'
-          : bad.length + ' endpoints above target') +
+          ? tr('Endpoint above target')
+          : tr('{{count}} endpoints above target', { count: bad.length })) +
           ' · ' +
           bad[0].name,
         href({ endpoint: bad[0].name }),
@@ -536,27 +515,27 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className={title}>Overview</h1>
+        <h1 className={title}><L>Overview</L></h1>
         <div className="flex flex-wrap items-center gap-2">
           <button
             className={button}
             disabled={report.loading || health.loading}
             onClick={() => { reload(refresh + 1); refreshHealth() }}
           >
-            <RefreshCw size={15} aria-hidden="true" /> Refresh
+            <RefreshCw size={15} aria-hidden="true" /> <L>Refresh</L>
           </button>
         </div>
         <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-2 text-slate-600 [&_b]:font-semibold [&_b]:text-slate-900">
           <span>
-            All traffic <b><Count value={status === 'Live' ? data.bins?.at(-1)?.Total : null} /> req/s</b>
+            <L>All traffic</L> <b><Count value={status === 'Live' ? data.bins?.at(-1)?.Total : null} /><L> req/s</L></b>
           </span>
           <span>
-            Population <b>{number(data.population)}</b>
+            <L>Population</L> <b>{number(data.population)}</b>
           </span>
-          {c && !c.requests && <a className={link} href="#events">No HTTP traffic in this window</a>}
+          {c && !c.requests && <a className={link} href="#events"><L>No HTTP traffic in this window</L></a>}
           <span className="inline-flex items-center gap-1.5">
-            Open sessions <b><Count value={data.open_sessions} /></b>
-            <span role="status" title={'Session stream: ' + status}>
+            <L>Open sessions</L> <b><Count value={data.open_sessions} /></b>
+            <span role="status" title={tr('Session stream: {{status}}', { status: tr(status) })}>
               <StreamIcon
                 size={17}
                 aria-hidden="true"
@@ -568,7 +547,7 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
                       : 'text-amber-800'
                 }
               />
-              <span className="sr-only">Session stream: {status}</span>
+              <span className="sr-only"><L>Session stream</L>: {tr(status)}</span>
             </span>
           </span>
         </div>
@@ -579,7 +558,7 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
           className="flex flex-col gap-x-6 rounded-xl bg-amber-600/10 px-4 py-2 text-amber-800 lg:flex-row"
         >
           <h2 className="flex shrink-0 items-center gap-2 self-start py-2 font-semibold">
-            <TriangleAlert size={18} aria-hidden="true" /> Needs attention
+            <TriangleAlert size={18} aria-hidden="true" /> <L>Needs attention</L>
           </h2>
           <ul className="min-w-0 grow divide-y divide-amber-600/25">
             {alerts.map(([label, url]) => (
@@ -604,21 +583,21 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
       <section className={card}>
         <header className={heading}>
           <div className="mr-auto flex items-center gap-3">
-            <h2 className={sectionTitle}>Performance</h2>
+            <h2 className={sectionTitle}><L>Performance</L></h2>
             <select
-              aria-label="Performance time range"
+              aria-label={tr('Performance time range')}
               className="cursor-pointer rounded-md border border-slate-300 bg-white py-1.5 pl-2.5 text-xs font-medium"
               value={filters.minutes}
               onChange={(e) => changeRange({ minutes: e.target.value })}
             >
               {times.map((m) => (
-                <option key={m} value={m}>Last {Number(m) < 60 ? m + ' min' : Number(m) / 60 + ' h'}</option>
+                <option key={m} value={m}>{tr(Number(m) < 60 ? 'Last {{count}} min' : 'Last {{count}} h', { count: Number(m) < 60 ? m : Number(m) / 60 })}</option>
               ))}
             </select>
           </div>
           {r && (
             <small className={note}>
-              {p ? 'Compared with previous window' : 'Comparison unavailable'} · {wib(r.end)} WIB
+              {p ? <L>Compared with previous window</L> : <L>Comparison unavailable</L>} · {wib(r.end)} WIB
             </small>
           )}
         </header>
@@ -631,12 +610,12 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
               }
             >
               <Stat
-                label="Requests / second"
+                label={tr('Requests / second')}
                 current={roundedRps(c.rps)}
                 previous={roundedRps(p?.rps)}
               />
               <Stat
-                label="Error rate"
+                label={tr('Error rate')}
                 current={c.error_rate}
                 previous={p?.error_rate}
                 format={rate}
@@ -659,20 +638,20 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
                 ' mt-5 border-t border-slate-200 pt-4 [&_dd]:text-base!'
               }
             >
-              <Stat label="Requests" current={c.requests} />
-              <Stat label="Failures" current={c.errors} />
-              <Stat label="Business rejections" current={c.rejected} />
-              <Stat label="Active visitors" current={c.visitors} />
-              <Stat label="Requesting visitors" current={c.requesting} />
+              <Stat label={tr('Requests')} current={c.requests} />
+              <Stat label={tr('Failures')} current={c.errors} />
+              <Stat label={tr('Business rejections')} current={c.rejected} />
+              <Stat label={tr('Active visitors')} current={c.visitors} />
+              <Stat label={tr('Requesting visitors')} current={c.requesting} />
             </dl>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
               <span>
                 {number(c.requesting ? c.requests / c.requesting : null)}{' '}
-                requests per requesting visitor
+                <L>requests per requesting visitor</L>
               </span>
-              <span>{number(r.runtime.in_flight)} in flight</span>
+              <span>{tr('{{count}} in flight', { count: number(r.runtime.in_flight) })}</span>
               <a className={link} href="#health">
-                Peak worker lag {ms(worker?.max_lag_ms)} (60s)
+                <L>Peak worker lag</L> {ms(worker?.max_lag_ms)} (60s)
               </a>
             </div>
             <Targets targets={targets} setTargets={setTargets} />
@@ -685,8 +664,8 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
         <>
           <section className={card}>
             <header className={heading}>
-              <h2 className={sectionTitle}>Request trends</h2>
-              <small className={note}>WIB · {minutes * 2}s intervals</small>
+              <h2 className={sectionTitle}><L>Request trends</L></h2>
+              <small className={note}>WIB · {minutes * 2}s <L>intervals</L></small>
             </header>
             <TrendCharts
               filters={filters}
@@ -709,11 +688,11 @@ export function Overview({ changeRange, configPath, filters, stream, health, ref
               meta={
                 <>
                   {r.runtime.rss_mb != null && number(Math.round(r.runtime.rss_mb)) + ' MiB RAM · '}
-                  {health.updated ? wib(health.updated) + ' WIB' : 'Waiting for worker snapshot'}
+                  {health.updated ? wib(health.updated) + ' WIB' : <L>Waiting for worker snapshot</L>}
                 </>
               }
             >
-              Simulator resources
+              <L>Simulator resources</L>
             </Summary>
             <WorkerResources report={r} worker={worker} />
           </details>

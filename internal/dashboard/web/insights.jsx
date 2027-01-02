@@ -14,8 +14,8 @@ import {
   YAxis,
 } from 'recharts'
 import { Fragment } from 'react'
-import { card, link, ms, number } from './common'
-import { wib } from './metrics'
+import { L, card, link, ms, number, tr } from './common'
+import { wib, wibTime } from './metrics'
 
 const palette = ['#0f766e', '#2563eb', '#c2410c', '#7c3aed', '#be123c', '#4d7c0f']
 const frame = 'h-56 min-w-0'
@@ -39,22 +39,22 @@ export function States({ report, worker }) {
   ]
   return (
     <section className={card}>
-      <h2 className="mb-1 text-base font-semibold">Visitor states</h2>
+      <h2 className="mb-1 text-base font-semibold"><L>Visitor states</L></h2>
       {worker && (
         <p className="my-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <span>
-            Active <b>{number(worker.active)}</b>
+            <L>Active</L> <b>{number(worker.active)}</b>
           </span>
           <span>
-            Inactive <b>{number(worker.inactive)}</b>
+            <L>Inactive</L> <b>{number(worker.inactive)}</b>
           </span>
           <a href="#blocked" className={link}>
-            With blocked actions {number(worker.restricted)}
+            <L>With blocked actions</L> {number(worker.restricted)}
           </a>
         </p>
       )}
       <p className="mb-3 text-xs text-slate-600">
-        Last observed activity by visitor within this window.
+        <L>Last observed activity by visitor within this window.</L>
       </p>
       {report?.states?.length ? (
         <div className="grid gap-3">
@@ -72,14 +72,14 @@ export function States({ report, worker }) {
               </li>
             ))}
           </ul>
-          <div className={frame} aria-label="Visitor state history">
+          <div className={frame} aria-label={tr('Visitor state history')}>
             <ResponsiveContainer>
               <AreaChart
                 data={report.state_history}
                 margin={{ top: 5, right: 5, bottom: 5, left: -22 }}
               >
                 <CartesianGrid vertical={false} stroke="var(--color-slate-200)" />
-                <XAxis {...axis} dataKey="time" tickFormatter={(v) => wib(v).slice(11, 16)} />
+                <XAxis {...axis} dataKey="time" tickFormatter={(v) => wibTime(v, 'short')} />
                 <YAxis {...axis} />
                 <Tooltip labelFormatter={(v) => wib(v) + ' WIB'} />
                 {keys.map((key, i) => (
@@ -98,7 +98,7 @@ export function States({ report, worker }) {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-slate-600">No visitor activity in this window.</p>
+        <p className="text-sm text-slate-600"><L>No visitor activity in this window.</L></p>
       )}
     </section>
   )
@@ -107,7 +107,7 @@ export function States({ report, worker }) {
 export function Outcomes({ report }) {
   return (
     <section className={card}>
-      <h2 className="mb-3 text-base font-semibold">Action outcomes</h2>
+      <h2 className="mb-3 text-base font-semibold"><L>Action outcomes</L></h2>
       {report?.action_outcomes?.length ? (
         <>
           <div className={frame}>
@@ -130,7 +130,7 @@ export function Outcomes({ report }) {
                   }}
                   stackId="outcome"
                   fill="#0f766e"
-                  name="Success"
+                  name={tr('Success')}
                   isAnimationActive={false}
                 />
                 <Bar
@@ -141,7 +141,7 @@ export function Outcomes({ report }) {
                   }}
                   stackId="outcome"
                   fill="#b91c1c"
-                  name="Errors"
+                  name={tr('Errors')}
                   isAnimationActive={false}
                 />
                 <Bar
@@ -152,7 +152,7 @@ export function Outcomes({ report }) {
                   }}
                   stackId="outcome"
                   fill="#b45309"
-                  name="Rejected"
+                  name={tr('Rejected')}
                   isAnimationActive={false}
                 />
               </BarChart>
@@ -162,14 +162,14 @@ export function Outcomes({ report }) {
             {report.action_outcomes.map((r) => (
               <li key={r.name}>
                 <a className={link} href={drill(report, { action: r.name })}>
-                  Inspect {r.name}
+                  {tr('Inspect {{name}}', { name: r.name })}
                 </a>
               </li>
             ))}
           </ul>
         </>
       ) : (
-        <p className="text-sm text-slate-600">No completed actions in this window.</p>
+        <p className="text-sm text-slate-600"><L>No completed actions in this window.</L></p>
       )}
     </section>
   )
@@ -189,7 +189,7 @@ function Heatmap({ report, rows }) {
         ))}
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, d) => (
           <Fragment key={day}>
-            <span className="py-1 text-slate-600">{day}</span>
+            <span className="py-1 text-slate-600">{tr(day)}</span>
             {Array.from({ length: 24 }, (_, h) => {
               const v = cells.get(d + ':' + h)
               const intensity = v ? Math.min(0.85, 0.12 + (0.73 * v.p95_ms) / max) : 0
@@ -199,11 +199,11 @@ function Heatmap({ report, rows }) {
                   className="min-h-5 rounded-sm outline-offset-1 focus-visible:outline-2 focus-visible:outline-teal-700"
                   href={v ? drill(report, { weekday: d, hour: h }) : undefined}
                   title={
-                    day +
+                    tr(day) +
                     ' ' +
                     h +
                     ':00 · ' +
-                    (v ? number(v.count) + ' requests · P95 ' + ms(v.p95_ms) : 'No requests')
+                    (v ? tr('{{count}} requests · P95 {{latency}}', { count: number(v.count), latency: ms(v.p95_ms) }) : tr('No requests'))
                   }
                   style={{
                     backgroundColor: v
@@ -224,28 +224,27 @@ export function Anomalies({ report }) {
   const anomalies = report?.anomalies || []
   return (
     <section className={card}>
-      <h2 className="mb-3 text-base font-semibold">Latency spikes</h2>
+      <h2 className="mb-3 text-base font-semibold"><L>Latency spikes</L></h2>
       <p className="mb-3 max-w-prose text-sm text-slate-600">
-        With four or more intervals with positive P95, flag intervals with at least three requests and P95
-        at least twice the median P95 and 100 ms above it.
-        {" "}<a className={link} href="#docs/rates-percentiles-and-anomalies">See the calculation</a>
+        <L>With four or more intervals with positive P95, flag intervals with at least three requests and P95 at least twice the median P95 and 100 ms above it.</L>
+        {" "}<a className={link} href="#docs/rates-percentiles-and-anomalies"><L>See the calculation</L></a>
       </p>
       {anomalies.length ? (
         <ul className="divide-y divide-slate-200">
           {anomalies.map((a) => (
             <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={a.bucket}>
               <span>
-                {wib(a.time)} WIB · P95 {ms(a.p95_ms)} vs baseline {ms(a.baseline_p95_ms)} ·{' '}
-                {number(a.requests)} requests
+                {wib(a.time)} WIB · P95 {ms(a.p95_ms)} <L>vs baseline</L> {ms(a.baseline_p95_ms)} ·{' '}
+                {tr('{{count}} requests', { count: number(a.requests) })}
               </span>
               <a className={link} href={drill(report, { bucket: a.bucket })}>
-                Inspect requests
+                <L>Inspect requests</L>
               </a>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-slate-600">No latency spikes detected for this window.</p>
+        <p className="text-sm text-slate-600"><L>No latency spikes detected for this window.</L></p>
       )}
     </section>
   )
@@ -258,32 +257,32 @@ export function Insights({ report, page }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <section className={card + ' lg:col-span-2'}>
-        <h2 className="mb-3 text-base font-semibold">Latency by weekday and hour · WIB</h2>
+        <h2 className="mb-3 text-base font-semibold"><L>Latency by weekday and hour · WIB</L></h2>
         {report?.heatmap?.length ? (
           <Heatmap report={report} rows={report.heatmap} />
         ) : (
-          <p className="text-sm text-slate-600">No requests in this window.</p>
+          <p className="text-sm text-slate-600"><L>No requests in this window.</L></p>
         )}
         <p className="mt-2 text-xs text-slate-600">
-          Cell color shows P95 latency; hover or focus a cell for request count.
+          <L>Cell color shows P95 latency; hover or focus a cell for request count.</L>
         </p>
       </section>
       <section className={card}>
-        <h2 className="mb-3 text-base font-semibold">Latency and load</h2>
+        <h2 className="mb-3 text-base font-semibold"><L>Latency and load</L></h2>
         {load.length ? (
           <div className={frame}>
             <ResponsiveContainer>
               <ScatterChart margin={{ top: 8, right: 12, bottom: 5, left: 0 }}>
                 <CartesianGrid stroke="var(--color-slate-200)" />
-                <XAxis {...axis} type="number" dataKey="in_flight" name="In flight" />
+                <XAxis {...axis} type="number" dataKey="in_flight" name={tr('In flight')} />
                 <YAxis
                   {...axis}
                   type="number"
                   dataKey="p95_ms"
-                  name="P95 latency"
+                  name={tr('P95 latency')}
                   tickFormatter={(v) => number(v)}
                 />
-                <Tooltip formatter={(v, n) => [n === 'P95 latency' ? ms(v) : number(v), n]} />
+        <Tooltip formatter={(v, n) => [n === tr('P95 latency') ? ms(v) : number(v), n]} />
                 <Scatter
                   onClick={(point) => {
                     if (point.payload)
@@ -297,12 +296,12 @@ export function Insights({ report, page }) {
           </div>
         ) : (
           <p className="text-sm text-slate-600">
-            Runtime samples are available while the simulator is running.
+            <L>Runtime samples are available while the simulator is running.</L>
           </p>
         )}
       </section>
       <section className={card}>
-        <h2 className="mb-3 text-base font-semibold">Traffic by feature</h2>
+        <h2 className="mb-3 text-base font-semibold"><L>Traffic by feature</L></h2>
         {features.length ? (
           <div className={frame}>
             <ResponsiveContainer>
@@ -311,7 +310,7 @@ export function Insights({ report, page }) {
                   if (node.name) location.hash = drill(report, { feature: node.name })
                 }}
                 data={features.map((f, i) => ({
-                  name: f.name || 'Other',
+                  name: f.name || tr('Other'),
                   size: f.count,
                   fill: palette[i % palette.length],
                 }))}
@@ -342,7 +341,7 @@ export function Insights({ report, page }) {
             </ResponsiveContainer>
           </div>
         ) : (
-          <p className="text-sm text-slate-600">No feature traffic in this window.</p>
+          <p className="text-sm text-slate-600"><L>No feature traffic in this window.</L></p>
         )}
       </section>
     </div>

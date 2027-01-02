@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Pause, Play, Server, Waypoints } from 'lucide-react'
-import { button, card, link, table, title } from './common'
+import { L, tr, number, button, card, link, table, title } from './common'
 import { wib } from './metrics'
 
 const heading = 'text-lg font-semibold tracking-tight'
@@ -26,7 +26,7 @@ const activity = {
 function describe(e) {
   if (e.Response?.from && e.Response?.to)
     return (
-      (e.Path === '/plan' ? 'Plan' : 'Ticket') +
+      tr(e.Path === '/plan' ? 'Plan' : 'Ticket') +
       ' · ' +
       label(e.Response.from) +
       ' → ' +
@@ -34,14 +34,14 @@ function describe(e) {
     )
   const [, area, id, kind] = e.Path.split('/')
   return (
-    activity[e.Method + ' ' + e.Path] ||
+    activity[e.Method + ' ' + e.Path] ? tr(activity[e.Method + ' ' + e.Path]) :
     (area === 'routes'
-      ? (kind ? 'Vehicles' : 'Corridor') + ' · ' + id
+      ? tr(kind ? 'Vehicles' : 'Corridor') + ' · ' + id
       : area === 'stops'
-        ? (kind ? 'Arrivals' : 'Stop') + ' · ' + label(id)
+        ? tr(kind ? 'Arrivals' : 'Bus stop') + ' · ' + label(id)
         : area === 'me'
-          ? 'Favorite update'
-          : 'Request')
+          ? tr('Favorite update')
+          : tr('Request'))
   )
 }
 
@@ -55,14 +55,14 @@ function Exchange({ e, paused }) {
             Entropy
           </h2>
           <a className={link} href={'#users/' + e.Visitor + '/events'}>
-            Visitor #{e.Visitor}
+            <L>Visitor</L> #{e.Visitor}
           </a>{' '}
           · {label(e.Persona)}
           <p className="text-slate-600">{e.Action}</p>
         </div>
         <div key={e.ID} className="text-center font-mono text-xs sm:text-sm">
           <div className={e.Method === 'GET' ? 'text-blue-700' : 'text-fuchsia-700'}>
-            <b>{e.Method}</b> {e.Path || 'Unmatched route'}
+            <b>{e.Method}</b> {e.Path || tr('Unmatched route')}
             <div className="flex items-center">
               <span className="trace-line" />
               <ArrowRight size={18} />
@@ -73,7 +73,7 @@ function Exchange({ e, paused }) {
               <ArrowLeft size={18} />
               <span className="trace-line returning" />
             </div>
-            <b>{e.Status || 'Interrupted'}</b> · {e.MS.toFixed(1)} ms · {e.Bytes} B
+            <b>{e.Status || tr('Interrupted')}</b> · {e.MS.toFixed(1)} ms · {e.Bytes} B
           </div>
         </div>
         <div className="md:text-right">
@@ -87,14 +87,14 @@ function Exchange({ e, paused }) {
       </div>
       {paused && e.Response && (
         <div className="pb-3">
-          Public response fields <code className="text-xs">{JSON.stringify(e.Response)}</code>
+          <L>Public response fields</L> <code className="text-xs">{JSON.stringify(e.Response)}</code>
         </div>
       )}
       {paused && (
         <p className="border-t border-slate-200 pt-3 text-slate-600">
-          Request <code>{e.ID}</code> · {wib(e.At)} WIB · Server processing time and response body size.{' '}
+          <L>Request</L> <code>{e.ID}</code> · {wib(e.At)} WIB · <L>Server processing time and response body size.</L>{' '}
           <a className={link} href={'#users/' + e.Visitor + '/events'}>
-            Explore visitor history
+            <L>Explore visitor history</L>
           </a>
         </p>
       )}
@@ -188,22 +188,22 @@ function Network({ lines, rows, focus, select }) {
   return (
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={heading}>Network demand</h2>
+        <h2 className={heading}><L>Network demand</L></h2>
         <select
-          aria-label="Filter by corridor or stop"
+          aria-label={tr('Filter by corridor or stop')}
           className={button + ' max-w-full'}
           value={focus}
           onChange={(e) => select(e.target.value)}
         >
-          <option value="">All corridors</option>
-          <optgroup label="Corridor requests">
+          <option value=""><L>All corridors</L></option>
+          <optgroup label={tr('Corridor requests')}>
             {lines.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.id} · {l.name}
               </option>
             ))}
           </optgroup>
-          <optgroup label="Stop requests">
+          <optgroup label={tr('Stop requests')}>
             {Object.keys(points)
               .sort()
               .map((s) => (
@@ -218,7 +218,7 @@ function Network({ lines, rows, focus, select }) {
         viewBox="0 0 585 328"
         className="mx-auto my-2 w-full max-h-80"
         role="img"
-        aria-label="TransJakarta corridor schematic. Select a stop or corridor using the filter."
+        aria-label={tr('TransJakarta corridor schematic. Select a stop or corridor using the filter.')}
       >
         {lines.map((l) => {
           // Draw 13B beside 13 along their shared segment.
@@ -240,7 +240,7 @@ function Network({ lines, rows, focus, select }) {
               onClick={() => select(l.id)}
             >
               <title>
-                {l.id} · {l.name} · {counts[l.id] || 0} requests · {l.buses.length} buses
+                {l.id} · {l.name} · {tr('{{count}} requests', { count: counts[l.id] || 0 })} · {tr('{{count}} buses', { count: l.buses.length })}
               </title>
               <polyline
                 points={stops.join(' ')}
@@ -266,7 +266,7 @@ function Network({ lines, rows, focus, select }) {
             onClick={() => select(s)}
           >
             <title>
-              {label(s)} · {counts[s] || 0} stop requests
+              {label(s)} · {tr('{{count}} stop requests', { count: counts[s] || 0 })}
             </title>
             <circle
               r={Math.min(18, 8 + (counts[s] || 0))}
@@ -295,14 +295,14 @@ function Network({ lines, rows, focus, select }) {
         ))}
       </svg>
       <p className="text-xs text-slate-600">
-        Thicker lines and halos show direct corridor and stop requests. Dots show scheduled buses every
-        10 seconds.
+        <L>Thicker lines and halos show direct corridor and stop requests. Dots show scheduled buses every
+        10 seconds.</L>
       </p>
       {current && (
         <p className="mt-2">
           {current.id} · {current.stops.map(label).join(' → ')}
           <br />
-          {current.buses.length} buses · {current.reason || (current.alert ? 'Service disruption' : 'Regular service')}
+          {tr('{{count}} buses', { count: current.buses.length })} · {current.reason || tr(current.alert ? 'Service disruption' : 'Regular service')}
         </p>
       )}
       {!current &&
@@ -310,7 +310,7 @@ function Network({ lines, rows, focus, select }) {
           .filter((l) => l.alert)
           .map((l) => (
             <p className="mt-2 text-amber-800" key={l.id}>
-              {l.reason || 'Service disruption'} · Corridor {l.id} · {l.name}
+              {l.reason || tr('Service disruption')} · <L>Corridor</L> {l.id} · {l.name}
             </p>
           ))}
     </section>
@@ -390,15 +390,15 @@ export function Target({ visitor }) {
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className={title}>Target application</h1>
+        <h1 className={title}><L>Target application</L></h1>
         {visitor && (
           <a href="#target" className={link}>
-            Visitor #{visitor} · Show everyone
+            {tr('Visitor #{{id}} · Show everyone', { id: visitor })}
           </a>
         )}
         <div className="flex items-center gap-3">
           <span role="status" className="text-teal-800">
-            {paused ? 'Paused' : state}
+            {tr(paused ? 'Paused' : state)}
           </span>
           <button
             className={button}
@@ -408,7 +408,7 @@ export function Target({ visitor }) {
             }}
           >
             {paused ? <Play size={15} /> : <Pause size={15} />}
-            {paused ? 'Resume' : 'Pause'}
+            {tr(paused ? 'Resume' : 'Pause')}
           </button>
         </div>
       </header>
@@ -416,39 +416,38 @@ export function Target({ visitor }) {
         ref={inspector}
         tabIndex={-1}
         className={card + ' scroll-mt-24 focus:outline-none'}
-        aria-label="HTTP exchange"
+        aria-label={tr('HTTP exchange')}
       >
         <div className="flex flex-wrap justify-between gap-2 border-b border-slate-200 pb-3 text-slate-600">
           <b className="text-slate-900">
             {selected
-              ? 'Selected exchange'
+              ? tr('Selected exchange')
               : focus
-                ? 'Requests for ' + label(focus)
-                : 'Latest HTTP exchange'}
+                ? tr('Requests for {{name}}', { name: label(focus) })
+                : tr('Latest HTTP exchange')}
           </b>
           <span>
-            {data.total?.toLocaleString() ?? 0} requests since startup{' '}
-            {data.rate != null && ' · ' + data.rate + ' req/s'}
+            {tr('{{count}} requests since startup', { count: number(data.total ?? 0) })}{' '}
+            {data.rate != null && ' · ' + number(data.rate) + ' ' + tr('req/s')}
           </span>
         </div>
         {latest ? (
           <Exchange e={latest} paused={paused} />
         ) : (
           <p className="py-6">
-            {data.rows.length
+            {tr(data.rows.length
               ? 'No requests match the filters.'
-              : 'Waiting for Entropy riders to contact the API.'}
+              : 'Waiting for Entropy riders to contact the API.')}
           </p>
         )}
         <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-slate-200 pt-3 text-slate-600">
           <span>
-            {focus || visitor ? rows.length + ' of ' : ''}
-            {data.rows.length} recent requests
+            {tr('{{count}} recent requests', { count: focus || visitor ? tr('{{first}} of {{total}}', { first: rows.length, total: data.rows.length }) : data.rows.length })}
           </span>
-          <span>{new Set(rows.map((e) => e.Visitor)).size} visitors</span>
+          <span>{tr('{{count}} visitors', { count: new Set(rows.map((e) => e.Visitor)).size })}</span>
           {!!rows.length && (
             <>
-              <span>{((rows.filter(success).length * 100) / rows.length).toFixed(1)}% successful</span>
+              <span>{((rows.filter(success).length * 100) / rows.length).toFixed(1)}% <L>successful</L></span>
               <span>{times[Math.ceil(times.length * 0.95) - 1].toFixed(1)} ms p95</span>
             </>
           )}
@@ -457,9 +456,9 @@ export function Target({ visitor }) {
       <div className="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
         <Network lines={data.lines} rows={traffic} focus={focus} select={select} />
         <section className={card}>
-          <h2 className={heading}>Application activity</h2>
-          <p className="mb-2 text-slate-600">Select an action to inspect its exchange.</p>
-          {!rows.length && <p>No recent activity{focus ? ' for ' + label(focus) : ''}.</p>}
+          <h2 className={heading}><L>Application activity</L></h2>
+          <p className="mb-2 text-slate-600"><L>Select an action to inspect its exchange.</L></p>
+          {!rows.length && <p>{focus ? tr('No recent activity for {{name}}.', { name: label(focus) }) : tr('No recent activity.')}</p>}
           {rows.slice(0, 6).map((e) => (
             <button
               key={e.ID}
@@ -467,7 +466,7 @@ export function Target({ visitor }) {
               className="grid w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-x-2 border-t border-slate-200 py-2 text-left hover:bg-slate-50"
             >
               <b className="font-medium capitalize">{describe(e)}</b>
-              <span className={status(e)}>{e.Status || 'Interrupted'}</span>
+              <span className={status(e)}>{e.Status || tr('Interrupted')}</span>
               <span className="text-xs text-slate-600">
                 #{e.Visitor} · {label(e.Persona)}
               </span>
@@ -478,17 +477,17 @@ export function Target({ visitor }) {
       </div>
       <section className={card}>
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <h2 className={heading + ' mr-auto'}>HTTP requests ({shown.length})</h2>
+          <h2 className={heading + ' mr-auto'}><L>HTTP requests</L> ({shown.length})</h2>
           {focus && (
             <button className={link + ' cursor-pointer'} onClick={() => select('')}>
-              Clear {label(focus)} filter
+              {tr('Clear {{name}} filter', { name: label(focus) })}
             </button>
           )}
           <input
             type="search"
             className={button + ' max-w-full cursor-text'}
-            aria-label="Search HTTP requests"
-            placeholder="Path, visitor or action"
+            aria-label={tr('Search HTTP requests')}
+            placeholder={tr('Path, visitor or action')}
             value={query}
             onChange={(e) => {
               choose(null)
@@ -497,17 +496,17 @@ export function Target({ visitor }) {
           />
           <select
             className={button}
-            aria-label="Request type"
+            aria-label={tr('Request type')}
             value={filter}
             onChange={(e) => {
               choose(null)
               change(e.target.value)
             }}
           >
-            <option value="">All requests</option>
-            <option value="reads">Reads</option>
-            <option value="writes">Writes</option>
-            <option value="errors">Failures</option>
+            <option value=""><L>All requests</L></option>
+            <option value="reads"><L>Reads</L></option>
+            <option value="writes"><L>Writes</L></option>
+            <option value="errors"><L>Failures</L></option>
           </select>
         </div>
         <div className="max-h-112 overflow-auto">
@@ -520,7 +519,7 @@ export function Target({ visitor }) {
             <thead className="sticky top-0">
               <tr>
                 {['Time (WIB)', 'Visitor', 'Persona', 'Request', 'Status', 'Server time'].map((k) => (
-                  <th key={k}>{k}</th>
+                  <th key={k}>{tr(k)}</th>
                 ))}
               </tr>
             </thead>
@@ -542,14 +541,14 @@ export function Target({ visitor }) {
                       {e.Method} {e.Path}
                     </button>
                   </td>
-                  <td className={status(e)}>{e.Status || 'Interrupted'}</td>
+                  <td className={status(e)}>{e.Status || tr('Interrupted')}</td>
                   <td>{e.MS.toFixed(1)} ms</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {!shown.length && (
-            <p className="p-3">No matching requests in the latest {data.rows.length} exchanges.</p>
+            <p className="p-3">{tr('No matching requests in the latest {{count}} exchanges.', { count: data.rows.length })}</p>
           )}
         </div>
       </section>
