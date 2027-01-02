@@ -1,5 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Maximize2, Minimize2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { formatLocale, i18n } from './i18n'
+
+export const tr = (source, values) => i18n.t(`ui|${source}`, { keySeparator: false, defaultValue: source, ...values })
+
+export function L({ children }) {
+  const { t } = useTranslation()
+  const raw = String(children)
+  const source = raw.replace(/\s+/g, ' ').trim()
+  const leading = raw.match(/^\s*/)?.[0] || ''
+  const trailing = raw.match(/\s*$/)?.[0] || ''
+  return leading + t(`ui|${source}`, { keySeparator: false, defaultValue: source }) + trailing
+}
+
+let numberFormatter = new Intl.NumberFormat(formatLocale(), { maximumFractionDigits: 3 })
+i18n.on('languageChanged', () => {
+  numberFormatter = new Intl.NumberFormat(formatLocale(), { maximumFractionDigits: 3 })
+})
 
 export function Summary({ children, meta }) {
   return (
@@ -29,7 +47,7 @@ export const table =
 export const number = (value) =>
   value == null
     ? '-'
-    : value.toLocaleString(undefined, { maximumFractionDigits: 3 })
+    : numberFormatter.format(value)
 export function Count({ value }) {
   const [shown, set] = useState(value)
   const current = useRef(value)
@@ -98,35 +116,38 @@ export function useRows(path, refresh, delay) {
 }
 
 export function Grains({ value, change }) {
+  const { t } = useTranslation()
+  const labels = ['minute', 'hour', 'day']
   return (
     <div
       className="inline-flex rounded-lg bg-slate-100 p-1"
       role="group"
-      aria-label="Interval"
+      aria-label={t('messages.interval')}
     >
-      {['minute', 'hour', 'day'].map((g) => (
+      {labels.map((g) => (
         <button
           className="cursor-pointer rounded-md px-2 py-1.5 text-[13px] font-medium text-slate-600 hover:text-teal-800 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:ring-1 aria-pressed:ring-teal-700 aria-pressed:text-teal-800 aria-pressed:shadow-xs sm:px-3"
           key={g}
           aria-pressed={value === g}
           onClick={() => change(g)}
         >
-          {g[0].toUpperCase() + g.slice(1)}s
+          {t(`intervals.${g}`)}
         </button>
       ))}
     </div>
   )
 }
 export function Message({ state }) {
+  const { t } = useTranslation()
   if (state.error)
     return (
       <p className="my-4 text-red-800" role="alert">
-        Snapshot unavailable. Try Refresh.
+        {t('messages.snapshotUnavailable')}
       </p>
     )
   return (
     <p className="my-4 text-slate-600" role="status">
-      {state.rows ? 'No records on this page.' : 'Loading…'}
+      {state.rows ? t('messages.noRecords') : t('messages.loading')}
     </p>
   )
 }
@@ -157,6 +178,7 @@ export function useStream(key, enabled) {
 }
 
 export function Expand({ label }) {
+  const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -166,7 +188,7 @@ export function Expand({ label }) {
   }, [])
   if (!document.fullscreenEnabled) return null
   const Icon = expanded ? Minimize2 : Maximize2
-  const text = expanded ? 'Exit fullscreen' : 'Fullscreen ' + label
+  const text = expanded ? t('messages.exitFullscreen') : t('messages.fullscreen', { label })
   return (
     <button type="button" className="inline-flex size-9 cursor-pointer items-center justify-center rounded-md text-slate-600 hover:bg-slate-100"
       title={text} aria-label={text} onClick={async (event) => {
@@ -176,7 +198,7 @@ export function Expand({ label }) {
           setExpanded(!!document.fullscreenElement)
         } catch { setError(true) }
       }}>
-      {error ? 'Unavailable' : <Icon size={16} aria-hidden="true" />}
+      {error ? t('messages.unavailable') : <Icon size={16} aria-hidden="true" />}
     </button>
   )
 }

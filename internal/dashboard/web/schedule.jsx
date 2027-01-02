@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Activity, X } from 'lucide-react'
-import { button, card, link, number, Message, Summary, useRows } from './common'
-import { dateTime, wib } from './metrics'
+import { L, button, card, link, number, Message, Summary, useRows, tr } from './common'
+import { dateTime, wib, wibTime } from './metrics'
 
 const muted = 'text-xs text-slate-600'
 const tone = {
@@ -15,7 +15,6 @@ const tone = {
 }
 const sorted = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1])
 const rangeLabel = (m) => (m < 60 ? m + 'm' : m / 60 + 'h')
-const shortTime = (t) => wib(t).slice(11)
 function duration(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000))
   return s >= 3600
@@ -28,24 +27,24 @@ export function Inspector({ id }) {
   const u = data.rows
   if (!u || data.error) return <Message state={data} />
   const d = u.decision
-  if (!d) return <p className={muted}>No active schedule for this visitor.</p>
+  if (!d) return <p className={muted}><L>No active schedule for this visitor.</L></p>
   return (
     <section className="space-y-3 rounded-xl bg-slate-50 p-4">
-      <h3 className="font-semibold">Decision inspector · #{id}</h3>
+      <h3 className="font-semibold">{tr('Decision inspector · #{{id}}', { id })}</h3>
       <p>
-        {u.persona || 'No persona'} · {d.routine} · {u.phase}
+        {u.persona || tr('No persona')} · {d.routine} · {tr(u.phase)}
       </p>
       <p>
-        {u.reason || 'No recorded reason'}
-        {d.goal && <b> · Goal {d.goal}</b>}
+        {u.reason || tr('No recorded reason')}
+        {d.goal && <b> · <L>Goal</L> {d.goal}</b>}
       </p>
       {u.virtual_due && (
         <p className={muted}>
-          Due {wib(u.due)} WIB
+          <L>Due</L> {wib(u.due)} WIB
           <br />
-          Simulation {dateTime(u.virtual_due, u.timezone)} {u.timezone} · {u.next_routine}
+          <L>Simulation</L> {dateTime(u.virtual_due, u.timezone)} {u.timezone} · {u.next_routine}
           <br />
-          Next check · {u.next_check}
+          <L>Next check</L> · {u.next_check}
         </p>
       )}
       <dl className="grid grid-cols-3 gap-2">
@@ -58,7 +57,7 @@ export function Inspector({ id }) {
       </dl>
       {d.rewards && (
         <>
-          <h4 className="font-semibold">Learned category multipliers</h4>
+          <h4 className="font-semibold"><L>Learned category multipliers</L></h4>
           {sorted(d.rewards).map(([category, reward]) => (
             <div key={category} className="flex justify-between gap-3">
               <span>{category}</span>
@@ -67,11 +66,10 @@ export function Inspector({ id }) {
           ))}
         </>
       )}
-      <h4 className="font-semibold">Action probabilities</h4>
+      <h4 className="font-semibold"><L>Action probabilities</L></h4>
       <p className={muted}>
-        If choosing freely now, before authentication. Sleep, routines, pending actions and
-        sequences can override this draw.
-        {" "}<a className={link} href="#docs/action-probabilities" target="_blank" rel="noopener">How probabilities work</a>
+        <L>If choosing freely now, before authentication. Sleep, routines, pending actions and sequences can override this draw.</L>
+        {" "}<a className={link} href="#docs/action-probabilities" target="_blank" rel="noopener"><L>How probabilities work</L></a>
       </p>
       {sorted(d.weights).map(([k, v]) => (
         <div key={k}>
@@ -85,7 +83,7 @@ export function Inspector({ id }) {
         </div>
       ))}
       {!!Object.keys(d.unavailable).length && (
-        <h4 className="font-semibold">Unavailable actions</h4>
+        <h4 className="font-semibold"><L>Unavailable actions</L></h4>
       )}
       {Object.entries(d.unavailable).map(([k, v]) => (
         <div key={k} className="flex justify-between gap-2">
@@ -94,7 +92,7 @@ export function Inspector({ id }) {
         </div>
       ))}
       <a className={link + ' inline-block'} href={'#users/' + id + '/events'}>
-        Visitor history
+        <L>Visitor history</L>
       </a>
     </section>
   )
@@ -112,20 +110,18 @@ function Timeline({ data, minutes, frozen }) {
     return {
       count,
       label:
-        shortTime(start) +
-        ' – ' +
-        shortTime(start + width) +
-        ' WIB · ' +
-        count +
-        (i < 15 ? ' recorded' : ' scheduled'),
+        tr('{{start}} – {{end}} WIB · {{count}} {{kind}}', {
+          start: wibTime(start), end: wibTime(start + width), count,
+          kind: tr(i < 15 ? 'recorded' : 'scheduled'),
+        }),
     }
   })
   return (
     <div className="space-y-2">
       <div className="flex justify-between gap-2 text-xs font-medium">
-        <span className="text-teal-800">Recorded · {rangeLabel(past / 60000)}</span>
-        <span>{frozen ? 'Snapshot' : 'Now'}</span>
-        <span className="text-blue-700">Scheduled · {rangeLabel(minutes)}</span>
+        <span className="text-teal-800"><L>Recorded</L> · {rangeLabel(past / 60000)}</span>
+        <span>{frozen ? <L>Snapshot</L> : <L>Now</L>}</span>
+        <span className="text-blue-700"><L>Scheduled</L> · {rangeLabel(minutes)}</span>
       </div>
       <div className="relative flex h-24 items-end border-b border-slate-200 bg-linear-to-t from-slate-50 to-transparent before:absolute before:inset-y-0 before:left-1/2 before:border-l before:border-slate-300">
         {bins.map(({ count, label }, i) => (
@@ -154,16 +150,16 @@ function Timeline({ data, minutes, frozen }) {
         ))}
       </div>
       <div className={'flex justify-between ' + muted}>
-        <span>{shortTime(now - past)}</span>
-        <span>{shortTime(now)} WIB</span>
+        <span>{wibTime(now - past)}</span>
+        <span>{wibTime(now)} WIB</span>
         <span>
-          {minutes === 1440 ? '+1d ' : ''}
-          {shortTime(now + ahead)}
+          {minutes === 1440 ? <L>+1d</L> : ''}{minutes === 1440 ? ' ' : ''}
+          {wibTime(now + ahead)}
         </span>
       </div>
       <p className={muted}>
         {focus === null
-          ? 'Wall time · Recorded since opening this world. Each scheduled visitor contributes one upcoming decision. Requests may vary.'
+          ? tr('Wall time · Recorded since opening this world. Each scheduled visitor contributes one upcoming decision. Requests may vary.')
           : bins[focus].label}
       </p>
     </div>
@@ -208,32 +204,31 @@ export function Schedule({ path, runState, refresh }) {
     page(0)
   }
   return (
-    <section className={card + ' space-y-4'} aria-label="Decision schedule">
+    <section className={card + ' space-y-4'} aria-label={tr('Decision schedule')}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h2 className={'flex items-center gap-2 text-lg font-semibold ' + tone[status]}>
               <Activity size={19} />
-              {status}
+              {tr(status)}
             </h2>
             {d.next && (
               <button className={link} onClick={() => inspect(d.next.id)}>
                 #{d.next.id} · {frozen
-                  ? duration(remaining) + ' remaining at ' + (status === 'Paused' ? 'pause' : 'stop')
-                  : (remaining > 0 ? 'Next decision in ' + duration(remaining) : 'Decision due') +
-                    ' · ' + shortTime(d.next.due) + ' WIB'}
+                  ? tr('{{duration}} remaining at {{state}}', { duration: duration(remaining), state: tr(status === 'Paused' ? 'pause' : 'stop') })
+                  : tr(remaining > 0 ? 'Next decision in {{duration}} · {{time}} WIB' : 'Decision due · {{time}} WIB', { duration: duration(remaining), time: wibTime(d.next.due) })}
               </button>
             )}
           </div>
           <p className={muted + ' mt-1'}>
-            {empty ? 'Choose Start to load the visitor schedule.' : (
+            {empty ? <L>Choose Start to load the visitor schedule.</L> : (
               <>
                 {number(d.total)} visitors · {frozen
-                  ? 'Snapshot ' + wib(d.now) + ' WIB'
-                  : d.overdue + ' overdue'} ·{' '}
+                  ? tr('Snapshot {{time}} WIB', { time: wib(d.now) })
+                  : tr('{{count}} overdue', { count: d.overdue })} ·{' '}
                 {d.last
-                  ? 'Last decision ' + (frozen ? wib(d.last) + ' WIB' : duration(now - Date.parse(d.last)) + ' ago')
-                  : 'No recorded decisions'}
+                  ? tr('Last decision {{time}}', { time: frozen ? wib(d.last) + ' WIB' : tr('{{duration}} ago', { duration: duration(now - Date.parse(d.last)) }) })
+                  : tr('No recorded decisions')}
               </>
             )}
           </p>
@@ -241,7 +236,7 @@ export function Schedule({ path, runState, refresh }) {
         <div
           className="flex rounded-lg bg-slate-100 p-1"
           role="group"
-          aria-label="Schedule horizon"
+          aria-label={tr('Schedule horizon')}
         >
           {[15, 60, 360, 1440].map((m, i) => (
             <button
@@ -257,19 +252,18 @@ export function Schedule({ path, runState, refresh }) {
       </header>
       {d.status === 'Quiet' && (
         <p className={muted}>
-          Waiting for {d.next.persona || 'visitor'} #{d.next.id} · {d.next.state} · {d.next.check}
+          <L>Waiting for</L> {d.next.persona || tr('visitor')} #{d.next.id} · {tr(d.next.state)} · {d.next.check}
         </p>
       )}
-      {d.status === 'Exhausted' && <p>No visitor has a scheduled decision.</p>}
+      {d.status === 'Exhausted' && <p><L>No visitor has a scheduled decision.</L></p>}
       {d.status === 'Stalled' && (
         <p role="alert">
-          A decision is at least 30 seconds late and no decision has completed in 30 seconds. Check
-          worker activity.
+          <L>A decision is at least 30 seconds late and no decision has completed in 30 seconds. Check worker activity.</L>
         </p>
       )}
       {empty ? (
         <div className="grid h-24 place-items-center rounded-lg bg-slate-50 text-sm text-slate-600">
-          No schedule loaded
+          <L>No schedule loaded</L>
         </div>
       ) : (
         <Timeline data={d} minutes={minutes} frozen={frozen} />
@@ -281,18 +275,18 @@ export function Schedule({ path, runState, refresh }) {
       >
         <Summary
           meta={
-            (persona !== '*' ? (persona || 'No persona') + ' · ' : '') +
+            (persona !== '*' ? (persona || tr('No persona')) + ' · ' : '') +
             sorted(d.states)
               .slice(0, 3)
-              .map(([s, n]) => s + ' ' + n)
+              .map(([s, n]) => tr(s) + ' ' + n)
               .join(' · ')
           }
         >
-          Population &amp; upcoming decisions
+          <L>Population &amp; upcoming decisions</L>
         </Summary>
         <div className="my-3 flex flex-wrap items-center gap-2">
           <select
-            aria-label="Schedule persona"
+            aria-label={tr('Schedule persona')}
             className={button}
             value={persona}
             onChange={(e) => {
@@ -300,10 +294,10 @@ export function Schedule({ path, runState, refresh }) {
               chooseState('')
             }}
           >
-            <option value="*">All personas</option>
+            <option value="*"><L>All personas</L></option>
             {sorted(d.personas).map(([p, n]) => (
               <option key={p} value={p}>
-                {p || 'No persona'} ({n})
+                {p || tr('No persona')} ({n})
               </option>
             ))}
           </select>
@@ -314,7 +308,7 @@ export function Schedule({ path, runState, refresh }) {
               className={button + ' aria-pressed:bg-teal-100 aria-pressed:text-teal-900'}
               onClick={() => chooseState(s)}
             >
-              {s || 'All states'} {s ? d.states[s] || 0 : ''}
+              {s ? tr(s) : tr('All states')} {s ? d.states[s] || 0 : ''}
             </button>
           ))}
         </div>
@@ -325,7 +319,7 @@ export function Schedule({ path, runState, refresh }) {
             className="grid w-full cursor-pointer grid-cols-2 gap-2 border-t border-slate-200 px-2 py-3 text-left hover:bg-slate-50 lg:grid-cols-[1fr_1fr_1fr_1.5fr]"
           >
             <span className={link}>
-              #{a.id} · {a.persona || 'No persona'}
+              #{a.id} · {a.persona || tr('No persona')}
             </span>
             <span>{a.state}</span>
             <span>
@@ -333,21 +327,21 @@ export function Schedule({ path, runState, refresh }) {
               <small className="block text-slate-600">{a.check}</small>
             </span>
             <span className="text-right">
-              {!a.due ? '—' : frozen ? duration(Date.parse(a.due) - now) + ' remaining' : wib(a.due) + ' WIB'}
+              {!a.due ? '—' : frozen ? tr('{{duration}} remaining', { duration: duration(Date.parse(a.due) - now) }) : wib(a.due) + ' WIB'}
             </span>
           </button>
         ))}
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-          <span className={muted}>{d.matches} visitors</span>
+          <span className={muted}>{tr('{{count}} visitors', { count: d.matches })}</span>
           <button className={button} disabled={!offset} onClick={() => page(offset - 10)}>
-            Previous
+            <L>Previous</L>
           </button>
           <button
             className={button}
             disabled={offset + 10 >= d.matches}
             onClick={() => page(offset + 10)}
           >
-            Next
+            <L>Next</L>
           </button>
         </div>
       </details>
@@ -355,10 +349,10 @@ export function Schedule({ path, runState, refresh }) {
         ref={dialog}
         onClose={() => select(null)}
         className="m-auto max-h-[90dvh] w-[min(30rem,94vw)] rounded-2xl bg-white p-4 text-slate-900 backdrop:bg-black/60"
-        aria-label="Visitor decision"
+        aria-label={tr('Visitor decision')}
       >
         <button className={button + ' mb-2 ml-auto flex!'} onClick={() => dialog.current.close()}>
-          <X size={15} /> Close
+          <X size={15} /> <L>Close</L>
         </button>
         {id && <Inspector key={id} id={id} />}
       </dialog>

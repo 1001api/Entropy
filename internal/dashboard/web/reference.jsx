@@ -1,19 +1,22 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
+import { L, tr } from './common'
 
 function Lookup({ groups, label }) {
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
   const sections = Object.entries(groups).map(([heading, entries]) => {
-    const rows = Object.entries(entries).filter(([key, text]) =>
-      (heading + ' ' + key + ' ' + text).toLowerCase().includes(term))
+    const rows = Object.entries(entries).map(([key, text]) =>
+      [key === 'Summary fields' || key === 'Editable paths' ? tr(key) : key, text]
+    ).filter(([key, text]) =>
+      (tr(heading) + ' ' + key + ' ' + text + ' ' + tr(text)).toLowerCase().includes(term))
     if (!rows.length) return null
     return <section key={heading}>
-      <h2>{heading}</h2>
+      <h2>{tr(heading)}</h2>
       <dl className="mt-3 divide-y divide-slate-200 border-y border-slate-200">
         {rows.map(([key, text]) => <div className="grid gap-1 py-3 text-sm leading-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:gap-5" key={key}>
           <dt className="font-mono font-medium text-teal-800">{key}</dt>
-          <dd>{text}</dd>
+          <dd>{tr(text)}</dd>
         </div>)}
       </dl>
     </section>
@@ -24,7 +27,7 @@ function Lookup({ groups, label }) {
       <input type="search" aria-label={label} placeholder={label} value={query} onChange={e => setQuery(e.target.value)}
         className="min-w-0 grow py-3 placeholder:text-slate-600" />
     </label>
-    {sections.some(Boolean) ? sections : <p role="status">No matches. Clear the filter to see all entries.</p>}
+    {sections.some(Boolean) ? sections : <p role="status"><L>No matches. Clear the filter to see all entries.</L></p>}
   </>
 }
 
@@ -149,9 +152,9 @@ const yaml = {
 
 export function YAMLReference() {
   return <>
-    <p>Use one YAML document per file. Unknown fields and duplicate keys fail validation. File paths resolve beside the main configuration.</p>
-    <Lookup groups={yaml} label="Filter YAML fields and descriptions" />
-    <h2>Minimal configuration</h2>
+    <p><L>Use one YAML document per file. Unknown fields and duplicate keys fail validation. File paths resolve beside the main configuration.</L></p>
+    <Lookup groups={yaml} label={tr('Filter YAML fields and descriptions')} />
+    <h2><L>Minimal configuration</L></h2>
     <pre>{`base_url: http://127.0.0.1:18080
 database: {path: ./.entropy}
 population: {size: 1}
@@ -162,10 +165,10 @@ features:
         method: GET
         path: /hello.json
         once: day`}</pre>
-    <p>Feature, action, dataset, outcome and metric names start with an ASCII letter or underscore. Subsequent characters may include digits and hyphens. Run <code>entropy validate --config entropy.yaml</code> before starting traffic.</p>
-    <h2>Authentication responses</h2>
-    <p>Without valid credentials Entropy prefers refresh with a saved refresh token, then login for registered users or registration for new users. Handlers can return token or access_token, numeric expires_in in wall seconds, refresh_token or Set-Cookie. A 401 clears access credentials. A failed refresh clears the refresh token.</p>
-    <p>Available bearer credentials and applicable cookies can accompany public actions too. Check the target before reusing a world. See <a href="#docs/requests-and-memory">Requests and memory</a> and <a href="#docs/action-probabilities">Action probabilities</a>.</p>
+    <p><L>Feature, action, dataset, outcome and metric names start with an ASCII letter or underscore. Subsequent characters may include digits and hyphens. Run</L> <code>entropy validate --config entropy.yaml</code> <L>before starting traffic.</L></p>
+    <h2><L>Authentication responses</L></h2>
+    <p><L>Without valid credentials Entropy prefers refresh with a saved refresh token, then login for registered users or registration for new users. Handlers can return token or access_token, numeric expires_in in wall seconds, refresh_token or Set-Cookie. A 401 clears access credentials. A failed refresh clears the refresh token.</L></p>
+    <p><L>Available bearer credentials and applicable cookies can accompany public actions too. Check the target before reusing a world. See</L> <a href="#docs/requests-and-memory"><L>Requests and memory</L></a> <L>and</L> <a href="#docs/action-probabilities"><L>Action probabilities</L></a>.</p>
   </>
 }
 
@@ -236,44 +239,44 @@ const api = {
 
 export function APIReference() {
   return <>
-    <p>Use the dashboard’s local origin. There is no login. Keep the server private because clients can read secrets, edit files and start traffic.</p>
+    <p><L>Use the dashboard’s local origin. There is no login. Keep the server private because clients can read secrets, edit files and start traffic.</L></p>
     <pre>{`dashboard=http://127.0.0.1:8080
 curl "$dashboard/api/simulation"
 curl "$dashboard/api/report?minutes=5"
 curl "$dashboard/api/users/1/events?limit=10"
 curl -N "$dashboard/api/events/stream"`}</pre>
-    <p>The last request stays open until interrupted. Send filters and simulation controls as URL query parameters. Successful controls return the updated simulation object. Only the editor takes a JSON body.</p>
-    <Lookup groups={api} label="Filter API routes and parameters" />
-    <h2>Preview an edit</h2>
-    <p>Replace the version placeholder with the value from GET /api/config. Send this JSON to POST /api/config/validate. Use string arrays for paths. The server rejects unknown request fields and limits the body to 4 MiB.</p>
+    <p><L>The last request stays open until interrupted. Send filters and simulation controls as URL query parameters. Successful controls return the updated simulation object. Only the editor takes a JSON body.</L></p>
+    <Lookup groups={api} label={tr('Filter API routes and parameters')} />
+    <h2><L>Preview an edit</L></h2>
+    <p><L>Replace the version placeholder with the value from GET /api/config. Send this JSON to POST /api/config/validate. Use string arrays for paths. The server rejects unknown request fields and limits the body to 4 MiB.</L></p>
     <pre>{JSON.stringify({ version: 'CURRENT_VERSION', changes: [{ path: ['simulation', 'time_scale'], value: 10 }] }, null, 2)}</pre>
-    <p>Read the returned YAML and warnings before saving. <a href="#docs/edit-configuration">Review the editor workflow</a> or check the <a href="#docs/yaml-reference">YAML reference</a>.</p>
+    <p><L>Read the returned YAML and warnings before saving.</L> <a href="#docs/edit-configuration"><L>Review the editor workflow</L></a> <L>or check the</L> <a href="#docs/yaml-reference"><L>YAML reference</L></a>.</p>
   </>
 }
 
 export function CLIReference() {
   return <>
-    <p>Run <code>entropy</code> to open the dashboard server. It looks for entropy.yaml and waits for Start. Use <code>entropy COMMAND --help</code> to inspect available flags.</p>
-    <h2>Prepare a configuration</h2>
+    <p><L>Run</L> <code>entropy</code> <L>to open the dashboard server. It looks for entropy.yaml and waits for Start. Use</L> <code>entropy COMMAND --help</code> <L>to inspect available flags.</L></p>
+    <h2><L>Prepare a configuration</L></h2>
     <pre>{`entropy init --config hello.yaml
 entropy validate --config hello.yaml
 entropy dry-run --config hello.yaml`}</pre>
-    <p>All commands accept <code>--config</code>, defaulting to entropy.yaml. Init creates a starter without overwriting an existing file. Validate checks YAML and data files. Dry-run previews weights and inputs for a fresh visitor. Neither check opens a world or sends traffic.</p>
-    <h2>Calibrate optional defaults offline</h2>
+    <p><L>All commands accept</L> <code>--config</code><L>, defaulting to entropy.yaml. Init creates a starter without overwriting an existing file. Validate checks YAML and data files. Dry-run previews weights and inputs for a fresh visitor. Neither check opens a world or sends traffic.</L></p>
+    <h2><L>Calibrate optional defaults offline</L></h2>
     <pre>entropy calibrate --config hello.yaml --stats ../stats.yaml</pre>
     <pre>{`training: {p50: 5s, p95: 12s, leave_rate: 0.1}
 validation: {p50: 5.1s, p95: 13s, leave_rate: 0.11}`}</pre>
-    <p>Use anonymized summaries from separate training and validation periods. Measure pauses after responses with impulsiveness 0.5 and attention 1. Exclude latency, action overrides, added delays and truncated pauses. Use <code>250ms &lt; p50 ≤ p95 &lt; 1m</code>.</p>
-    <p>Omit <code>leave_rate</code> in both periods unless you know the fraction of eligible decisions that ended in voluntary exits with engagement 0.5, attention 1 and zero fatigue and frustration. Use a value from 0 up to but excluding 1.</p>
-    <p>Entropy checks the fitted pause quantiles and departure probability separately against the validation period. Lower errors are better. Merge only the suggested keys into the existing <a href="#docs/configure-visitor-behavior">simulation.behavior</a> section. The command sends no traffic and changes no files.</p>
-    <h2>Run a world</h2>
+    <p><L>Use anonymized summaries from separate training and validation periods. Measure pauses after responses with impulsiveness 0.5 and attention 1. Exclude latency, action overrides, added delays and truncated pauses. Use</L> <code>250ms &lt; p50 ≤ p95 &lt; 1m</code>.</p>
+    <p><L>Omit</L> <code>leave_rate</code> <L>in both periods unless you know the fraction of eligible decisions that ended in voluntary exits with engagement 0.5, attention 1 and zero fatigue and frustration. Use a value from 0 up to but excluding 1.</L></p>
+    <p><L>Entropy checks the fitted pause quantiles and departure probability separately against the validation period. Lower errors are better. Merge only the suggested keys into the existing</L> <a href="#docs/configure-visitor-behavior"><code>simulation.behavior</code></a> <L>section. The command sends no traffic and changes no files.</L></p>
+    <h2><L>Run a world</L></h2>
     <pre>entropy run --config hello.yaml --world demo --ephemeral</pre>
-    <p>The default world name is default. The optional <code>--ephemeral</code> flag removes the temporary world when the server exits. A positive <code>--duration</code> such as 5m starts traffic immediately and limits the entire process in wall time, including pauses.</p>
-    <h2>Recover stored state</h2>
-    <p>Close the dashboard server before maintenance. Both commands require the intended <code>--world</code>. Confirm which database the configuration points to.</p>
+    <p><L>The default world name is default. The optional</L> <code>--ephemeral</code> <L>flag removes the temporary world when the server exits. A positive</L> <code>--duration</code> <L>such as 5m starts traffic immediately and limits the entire process in wall time, including pauses.</L></p>
+    <h2><L>Recover stored state</L></h2>
+    <p><L>Close the dashboard server before maintenance. Both commands require the intended</L> <code>--world</code><L>. Confirm which database the configuration points to.</L></p>
     <ul>
-      <li><code>entropy unblock</code> also needs a visitor ID via <code>--user</code> and a qualified name via <code>--action</code>. <a href="#docs/recover-interrupted-writes">Check the target for duplicate writes</a> first.</li>
-      <li><code>entropy reconcile</code> clears local API state, learned rewards, satisfaction, habit and churn after an actual backend reset. Keep a backup before using it.</li>
+      <li><code>entropy unblock</code> <L>also needs a visitor ID via</L> <code>--user</code> <L>and a qualified name via</L> <code>--action</code><L>.</L> <a href="#docs/recover-interrupted-writes"><L>Check the target for duplicate writes</L></a> <L>first.</L></li>
+      <li><code>entropy reconcile</code> <L>clears local API state, learned rewards, satisfaction, habit and churn after an actual backend reset. Keep a backup before using it.</L></li>
     </ul>
   </>
 }

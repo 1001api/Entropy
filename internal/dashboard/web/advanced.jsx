@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { button, card } from "./common";
+import { L, button, card, tr } from "./common";
 
 const input = "mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm";
 const note = "mt-1.5 block text-xs font-normal text-slate-600";
@@ -7,9 +7,9 @@ const note = "mt-1.5 block text-xs font-normal text-slate-600";
 function Field({ label, help, children }) {
   return (
     <label className="block text-sm font-medium text-slate-800">
-      {label}
+      {tr(label)}
       {children}
-      <span className={note}>{help}</span>
+      <span className={note}>{tr(help)}</span>
     </label>
   );
 }
@@ -38,30 +38,27 @@ export function Personas({ personas, change }) {
   return (
     <section className="mt-5 border-t border-slate-200 pt-4" aria-labelledby="personas-heading">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="personas-heading" className="text-base font-semibold">
-          Population personas
-        </h3>
+        <h3 id="personas-heading" className="text-base font-semibold"><L>Population personas</L></h3>
         <button
           type="button"
           className={button}
           onClick={() => setPersonas([...personas, { name: "", share: 1, awake: [7, 23] }])}
         >
-          Add persona
+          <L>Add persona</L>
         </button>
       </header>
       <p className={note + " mb-4"}>
-        Shares are fractions of the population and must total at most 1. Awake hours use a 24-hour
-        clock. A range may cross midnight.
+        <L>Shares are fractions of the population and must total at most 1. Awake hours use a 24-hour clock. A range may cross midnight.</L>
       </p>
       <div className="space-y-4">
         {personas.map((persona, i) => (
           <fieldset key={i} className="min-w-0 rounded-lg bg-slate-50 p-3 sm:p-4">
             <legend className="float-left mb-3 w-full text-sm font-semibold text-slate-950">
-              {persona.name || `Persona ${i + 1}`}
+              {persona.name || tr('Persona {{id}}', { id: i + 1 })}
             </legend>
             <div className="clear-both grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <TextField
-                label="Name"
+                label={tr('Name')}
                 help="Unique persona name."
                 value={persona.name}
                 onChange={(v) => {
@@ -71,7 +68,7 @@ export function Personas({ personas, change }) {
                 }}
               />
               <TextField
-                label="Share"
+                label={tr('Share')}
                 help="Relative population share."
                 type="number"
                 step="any"
@@ -83,7 +80,7 @@ export function Personas({ personas, change }) {
                 }}
               />
               <TextField
-                label="Awake from (hour)"
+                label={tr('Awake from (hour)')}
                 help="0–23, local time."
                 type="number"
                 value={persona.awake?.[0]}
@@ -94,7 +91,7 @@ export function Personas({ personas, change }) {
                 }}
               />
               <TextField
-                label="Awake until (hour)"
+                label={tr('Awake until (hour)')}
                 help="0–23, local time."
                 type="number"
                 value={persona.awake?.[1]}
@@ -118,7 +115,7 @@ export function Personas({ personas, change }) {
                   }}
                 />
               ))}
-              <TextField label="Churn" type="number" step="any" value={persona.churn}
+              <TextField label={tr('Churn')} type="number" step="any" value={persona.churn}
                 help="Baseline probability of permanently leaving after a visit, 0–1. Defaults to 0."
                 onChange={(value) => {
                   const next = { ...persona };
@@ -144,13 +141,13 @@ export function Personas({ personas, change }) {
               type="button"
               className={button + " mt-3"}
               onClick={() => setPersonas(personas.filter((_, n) => n !== i))}
-              aria-label={`Remove ${persona.name || `persona ${i + 1}`}`}
+                aria-label={tr('Remove {{name}}', { name: persona.name || tr('persona {{id}}', { id: i + 1 }) })}
             >
-              Remove persona
+              <L>Remove persona</L>
             </button>
           </fieldset>
         ))}
-        {!personas.length && <p className="text-sm text-slate-600">No personas configured.</p>}
+        {!personas.length && <p className="text-sm text-slate-600"><L>No personas configured.</L></p>}
       </div>
     </section>
 
@@ -162,7 +159,7 @@ export function FeatureActions({ features, change }) {
   return (
     <section className={card} aria-labelledby="features-heading">
       <h2 id="features-heading" className="mb-4 text-lg font-semibold text-slate-950">
-        Feature actions
+        <L>Feature actions</L>
       </h2>
       <div className="space-y-6">
         {Object.entries(features).map(([feature, value]) => {
@@ -171,7 +168,7 @@ export function FeatureActions({ features, change }) {
               <div key={feature} className="border-t border-slate-200 pt-5 first:border-0 first:pt-0">
                 <h3 className="text-base font-semibold">{feature}</h3>
                 <p className={note}>
-                  Defined in file <code>{value}</code>. Edit actions in that feature file.
+                  <L>Defined in file</L> <code>{value}</code>. <L>Edit actions in that feature file.</L>
                 </p>
               </div>
             );
@@ -191,7 +188,7 @@ export function FeatureActions({ features, change }) {
                     <div className="clear-both grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {!action.steps && !action.parallel && (
                         <label className="block text-sm font-medium text-slate-800">
-                          Method
+                          <L>Method</L>
                           <select
                             className={input}
                             value={action.method || "GET"}
@@ -205,19 +202,19 @@ export function FeatureActions({ features, change }) {
                               ),
                             )}
                           </select>
-                          <span className={note}>HTTP method.</span>
+                          <span className={note}><L>HTTP method.</L></span>
                         </label>
                       )}
                       {!action.steps && !action.parallel && (
                         <TextField
-                          label="Path"
+                          label={tr('Path')}
                           help="Request path. Start with a single slash."
                           value={action.path}
                           onChange={(v) => change(["features", feature, "actions", name, "path"], v)}
                         />
                       )}
                       <TextField
-                        label="Weight"
+                        label={tr('Weight')}
                         help="Relative selection weight. Defaults to 1."
                         type="number"
                         step="any"
@@ -225,7 +222,7 @@ export function FeatureActions({ features, change }) {
                         onChange={(v) => change(["features", feature, "actions", name, "weight"], v)}
                       />
                       <TextField
-                        label="Cooldown"
+                        label={tr('Cooldown')}
                         help="Minimum interval, for example 30s, 5m or 1h30m. Clear it with 0s."
                         value={action.cooldown}
                         onChange={(v) =>
@@ -233,7 +230,7 @@ export function FeatureActions({ features, change }) {
                         }
                       />
                       <label className="block text-sm font-medium text-slate-800">
-                        Once
+                        <L>Once</L>
                         <select
                           className={input}
                           value={action.once || ""}
@@ -241,12 +238,12 @@ export function FeatureActions({ features, change }) {
                             change(["features", feature, "actions", name, "once"], e.target.value)
                           }
                         >
-                          <option value="">No limit</option>
-                          <option value="day">Day</option>
-                          <option value="lifetime">Lifetime</option>
+                          <option value=""><L>No limit</L></option>
+                          <option value="day"><L>Day</L></option>
+                          <option value="lifetime"><L>Lifetime</L></option>
                         </select>
                         <span className={note}>
-                          Limit attempts per local day or across the visitor’s lifetime.
+                          <L>Limit attempts per local day or across the visitor’s lifetime.</L>
                         </span>
                       </label>
                     </div>
@@ -258,14 +255,14 @@ export function FeatureActions({ features, change }) {
                           change(["features", feature, "actions", name, "auth"], e.target.checked)
                         }
                       />{" "}
-                      Requires authentication
+                      <L>Requires authentication</L>
                     </label>
                   </fieldset>
                 ))}
               </div>
               <div className="mt-4 grid gap-3 sm:flex sm:items-start">
                 <label className="block min-w-0 text-sm font-medium text-slate-800">
-                  New action name
+                  <L>New action name</L>
                   <input
                     className={input}
                     value={Object.hasOwn(names, feature) ? names[feature] : ""}
@@ -273,7 +270,7 @@ export function FeatureActions({ features, change }) {
                     aria-describedby={`action-name-help-${feature}`}
                   />
                   <span id={`action-name-help-${feature}`} className={note}>
-                    Use letters, numbers, _ or -, starting with a letter or _.
+                    <L>Use letters, numbers, _ or -, starting with a letter or _.</L>
                   </span>
                 </label>
                 <button
@@ -290,14 +287,14 @@ export function FeatureActions({ features, change }) {
                     setNames({ ...names, [feature]: "" });
                   }}
                 >
-                  Add action
+                  <L>Add action</L>
                 </button>
               </div>
             </section>
           );
         })}
         {!Object.keys(features).length && (
-          <p className="text-sm text-slate-600">No features configured.</p>
+          <p className="text-sm text-slate-600"><L>No features configured.</L></p>
         )}
       </div>
     </section>
